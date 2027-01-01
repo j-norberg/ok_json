@@ -37,8 +37,8 @@ static void test_escapes()
 	check(reader.parse("{\"p\":\"C:\\\\\",\"q\":\"\\\\\\\"\",\"k\\\\\":\"x\",\"k\\\"\":\"y\"}", -1, &error), "strings with escapes");
 	Proxy root = reader.get_root();
 	check(root.size() == 4, "number of keys");
-	check(root.get_child("p").try_get(v) && v == "C:\\\\", "value ending with backslash");
-	check(root.get_child("q").try_get(v) && v == "\\\\\\\"", "value with backslash and quote");
+	check(root.get_child("p").try_get(v) && v == "C:\\", "value ending with backslash");
+	check(root.get_child("q").try_get(v) && v == "\\\"", "value with backslash and quote");
 
 	// keys are compared with the escape codes
 	check(root.get_child("k\\\\").try_get(v) && v == "x", "key ending with backslash");

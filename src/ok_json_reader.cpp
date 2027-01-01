@@ -143,9 +143,10 @@ namespace OkJsonReader_Private
 		}
 
 		// loop until "
-		void skip_string()
+		// returns true if there are escape codes
+		bool skip_string()
 		{
-			// fixme escape codes and utf8
+			bool has_escapes = false;
 			for (; _read._b < _read._e; ++_read._b)
 			{
 				char v = *_read._b;
@@ -153,9 +154,14 @@ namespace OkJsonReader_Private
 					break;
 
 				// skip the escaped character too, it could be a " or a backslash
-				if (v == '\\' && _read._b + 1 < _read._e)
-					++_read._b;
+				if (v == '\\')
+				{
+					has_escapes = true;
+					if (_read._b + 1 < _read._e)
+						++_read._b;
+				}
 			}
+			return has_escapes;
 		}
 
 		// same as skip_string but also calculate hash
@@ -310,7 +316,7 @@ namespace OkJsonReader_Private
 		{
 			if (!enter_container())
 			{
-				return { e_null, -1, -1, 0 };
+				return { e_null, -1, -1, false, 0 };
 			}
 
 			// children of this object are on the stack from here
@@ -328,7 +334,7 @@ namespace OkJsonReader_Private
 				Key k = parse_key(); // does not touch the source-text, thus leaves escape codes
 				if (_error)
 				{
-					return { e_null, -1, -1, 0 };
+					return { e_null, -1, -1, false, 0 };
 				}
 
 				skip_ws();
@@ -336,14 +342,14 @@ namespace OkJsonReader_Private
 				{
 					_error = true;
 					line_and_col_to_string(_dest->_text, _read, _error_description, "need \":\" after key");
-					return { e_null, -1, -1, 0 };
+					return { e_null, -1, -1, false, 0 };
 				}
 
 				// expect :
 				Value v = parse_value();
 				if (_error)
 				{
-					return { e_null, -1, -1, 0 };
+					return { e_null, -1, -1, false, 0 };
 				}
 
 				KvP kvp{k,v};
@@ -357,7 +363,7 @@ namespace OkJsonReader_Private
 				{
 					_error = true;
 					line_and_col_to_string(_dest->_text, _read, _error_description, "need \",\" between key-values");
-					return { e_null, -1, -1, 0 }; // null-value is error...
+					return { e_null, -1, -1, false, 0 }; // null-value is error...
 				};
 			}
 
@@ -370,7 +376,7 @@ namespace OkJsonReader_Private
 			--_parse_depth;
 
 			// return the value
-			return { e_object, object_begin, object_end, 0 }; // null-value is error...
+			return { e_object, object_begin, object_end, false, 0 }; // null-value is error...
 		}
 
 		
@@ -378,7 +384,7 @@ namespace OkJsonReader_Private
 		{
 			if (!enter_container())
 			{
-				return { e_null, -1, -1, 0 };
+				return { e_null, -1, -1, false, 0 };
 			}
 
 			// children of this array are on the stack from here
@@ -397,7 +403,7 @@ namespace OkJsonReader_Private
 				Value v = parse_value();
 				if (_error)
 				{
-					return { e_null, -1, -1, 0 };
+					return { e_null, -1, -1, false, 0 };
 				}
 
 				_array_stack.push_back(v);
@@ -412,7 +418,7 @@ namespace OkJsonReader_Private
 				{
 					_error = true;
 					line_and_col_to_string(_dest->_text, _read, _error_description, "need \",\" between values");
-					return { e_null, -1, -1, 0 }; // null-value is error...
+					return { e_null, -1, -1, false, 0 }; // null-value is error...
 				}
 			}
 
@@ -425,7 +431,7 @@ namespace OkJsonReader_Private
 			--_parse_depth;
 
 			// return the value
-			return { e_array, array_begin, array_end, 0 }; // null-value is error...
+			return { e_array, array_begin, array_end, false, 0 }; // null-value is error...
 		}
 
 		void skip_comment()
@@ -460,18 +466,18 @@ namespace OkJsonReader_Private
 			int string_start = (int)(_read._b - _dest->_text._b);
 
 			// loop until "
-			skip_string();
+			bool has_escapes = skip_string();
 			if (!accept('\"'))
 			{
 				_error = true;
 				line_and_col_to_string(_dest->_text, _read, _error_description, "string needs to end with \"");
-				return { e_null, -1, -1, 0 };
+				return { e_null, -1, -1, false, 0 };
 			}
 
 			// set end
 			int string_end = (int)(_read._b - 1 - _dest->_text._b);
 
-			return { e_string, string_start, string_end, 0 };
+			return { e_string, string_start, string_end, has_escapes, 0 };
 		}
 
 		Value parse_true()
@@ -483,11 +489,11 @@ namespace OkJsonReader_Private
 			{
 				_error = true;
 				line_and_col_to_string(_dest->_text, _read, _error_description, "invalid value, expecting \"true\"");
-				return { e_null, -1, -1, 0.0 };
+				return { e_null, -1, -1, false, 0 };
 			}
 
 			int true_end = (int)(_read._b - _dest->_text._b);
-			return { e_true, true_end - 4, true_end, 0 };
+			return { e_true, true_end - 4, true_end, false, 0 };
 		}
 
 		Value parse_false()
@@ -499,11 +505,11 @@ namespace OkJsonReader_Private
 			{
 				_error = true;
 				line_and_col_to_string(_dest->_text, _read, _error_description, "invalid value, expecting \"false\"");
-				return { e_null, -1, -1, 0 };
+				return { e_null, -1, -1, false, 0 };
 			}
 
 			int false_end = (int)(_read._b - _dest->_text._b);
-			return { e_false, false_end - 5, false_end, 0 };
+			return { e_false, false_end - 5, false_end, false, 0 };
 		}
 
 		// accept all of the characters or none of them
@@ -617,7 +623,7 @@ namespace OkJsonReader_Private
 			}
 
 			int number_end = (int)(_read._b - _dest->_text._b);
-			return { number_type, number_start, number_end, v };
+			return { number_type, number_start, number_end, false, v };
 		}
 
 		Value parse_null()
@@ -629,11 +635,11 @@ namespace OkJsonReader_Private
 			{
 				_error = true;
 				line_and_col_to_string(_dest->_text, _read, _error_description, "invalid value, expecting \"null\"");
-				return { e_null, -1, -1, 0.0 };
+				return { e_null, -1, -1, false, 0 };
 			}
 
 			int null_end = (int)(_read._b - _dest->_text._b);
-			return { e_null, null_end - 4, null_end, 0 };
+			return { e_null, null_end - 4, null_end, false, 0 };
 		}
 
 		Value parse_value()
@@ -668,7 +674,7 @@ namespace OkJsonReader_Private
 			// expecting a value got "character"
 			_error = true;
 			line_and_col_to_string(_dest->_text, _read, _error_description, "expecting value");
-			return { e_null, -1, -1, 0 }; // null-value is error...
+			return { e_null, -1, -1, false, 0 }; // null-value is error...
 		}
 
 		// can scan and count the numbers of { and } to guess the sizes
@@ -773,63 +779,142 @@ namespace OkJsonReader
 		return TextSpan( text + _value._b, text + _value._e );
 	}
 
-#if 0
-	escape
-		'"'
-		'\\'
-		'/'
-		'b'
-		'f'
-		'n'
-		'r'
-		't'
-		'u' hex hex hex hex
-#endif
+	// reads 4 hex digits, returns -1 if there is something else
+	static int32_t read_hex4(const char* b, const char* e)
+	{
+		if (e - b < 4)
+			return -1;
+
+		int32_t v = 0;
+		for (int i = 0; i < 4; ++i)
+		{
+			char c = b[i];
+			v *= 16;
+			if (c >= '0' && c <= '9')
+				v += c - '0';
+			else if (c >= 'a' && c <= 'f')
+				v += c - 'a' + 10;
+			else if (c >= 'A' && c <= 'F')
+				v += c - 'A' + 10;
+			else
+				return -1;
+		}
+		return v;
+	}
+
+	static void append_utf8(std::string& dst, int32_t code)
+	{
+		if (code < 0x80)
+		{
+			dst.push_back((char)code);
+		}
+		else if (code < 0x800)
+		{
+			dst.push_back((char)(0xc0 | (code >> 6)));
+			dst.push_back((char)(0x80 | (code & 0x3f)));
+		}
+		else if (code < 0x10000)
+		{
+			dst.push_back((char)(0xe0 | (code >> 12)));
+			dst.push_back((char)(0x80 | ((code >> 6) & 0x3f)));
+			dst.push_back((char)(0x80 | (code & 0x3f)));
+		}
+		else
+		{
+			dst.push_back((char)(0xf0 | (code >> 18)));
+			dst.push_back((char)(0x80 | ((code >> 12) & 0x3f)));
+			dst.push_back((char)(0x80 | ((code >> 6) & 0x3f)));
+			dst.push_back((char)(0x80 | (code & 0x3f)));
+		}
+	}
+
+	// reuses the memory of dst when possible
+	static void unescape_into(TextSpan text, std::string& dst)
+	{
+		dst.clear();
+
+		// the result is never longer than the text (only call when needed, reserve is allowed to shrink)
+		size_t lim = (size_t)(text._e - text._b);
+		if (dst.capacity() < lim)
+			dst.reserve(lim);
+
+		const char* s = text._b;
+		while (s < text._e)
+		{
+			// copy everything up to the next escape code
+			const char* plain = s;
+			while (s < text._e && *s != '\\')
+				++s;
+			dst.append(plain, s);
+
+			if (s == text._e)
+				break;
+
+			const char* escape = s;
+			++s; // skip backslash
+			char c = s < text._e ? *s++ : 0;
+			switch (c)
+			{
+			case '\"':
+			case '\\':
+			case '/':
+				dst.push_back(c);
+				break;
+
+			case 'b': dst.push_back('\b'); break;
+			case 'f': dst.push_back('\f'); break;
+			case 'n': dst.push_back('\n'); break;
+			case 'r': dst.push_back('\r'); break;
+			case 't': dst.push_back('\t'); break;
+
+			case 'u':
+				{
+					int32_t code = read_hex4(s, text._e);
+					if (code < 0)
+					{
+						dst.append(escape, s); // invalid, keep as it is
+						break;
+					}
+					s += 4;
+
+					if (code >= 0xd800 && code < 0xe000)
+					{
+						// surrogates have to be a pair, high followed by low
+						int32_t low = -1;
+						if (code < 0xdc00 && text._e - s >= 6 && s[0] == '\\' && s[1] == 'u')
+							low = read_hex4(s + 2, text._e);
+
+						if (low >= 0xdc00 && low < 0xe000)
+						{
+							code = 0x10000 + ((code - 0xd800) << 10) + (low - 0xdc00);
+							s += 6;
+						}
+						else
+						{
+							code = 0xfffd; // replacement character
+						}
+					}
+					append_utf8(dst, code);
+				}
+				break;
+
+			default:
+				dst.append(escape, s); // invalid, keep as it is
+				break;
+			}
+		}
+	}
 
 	std::string Proxy::unescape(TextSpan text)
 	{
-		// copy and undo escape code
 		std::string r;
-		ptrdiff_t lim = text._e - text._b;
-		r.reserve(lim);
-
-		const char* b = text._b;
-		for (ptrdiff_t i = 0; i < lim; ++i)
-		{
-			int v = b[i];
-			if (v == '\\')
-			{
-				// escape
-				++i;
-				if (i >= lim)
-				{
-					return r;
-				}
-				v = b[i];
-				switch (v)
-				{
-				case '\"': break;
-				case '\\': break;
-				case '/': break;
-
-				case 'b': v = '\b'; break;
-				case 'f': v = '\f'; break;
-				case 'n': v = '\n'; break;
-				case 'r': v = '\r'; break;
-				case 't': v = '\t'; break;
-				case 'u': break; // fixme
-
-				default:
-					// bug?
-					return r;
-					break;
-				}
-			}
-
-			r.push_back(v);
-		}
-
+		unescape_into(text, r);
 		return r;
+	}
+
+	bool Proxy::has_escapes() const
+	{
+		return _value._has_escapes;
 	}
 
 	// simplest getters (valid)
@@ -858,7 +943,10 @@ namespace OkJsonReader
 		case e_string:
 			{
 			const char* text = _parsed->_text._b;
-			v.assign(text + _value._b, text + _value._e);
+			if (_value._has_escapes)
+				unescape_into({ text + _value._b, text + _value._e }, v);
+			else
+				v.assign(text + _value._b, text + _value._e);
 			}
 			return true;
 
@@ -977,7 +1065,7 @@ namespace OkJsonReader
 		}
 
 		// only supported by array and object
-		return Proxy({e_null, -1,-1, 0}, _parsed);
+		return Proxy({ e_null, -1, -1, false, 0 }, _parsed);
 	}
 
 	bool Proxy::keys_same(const HashedKey& a, Key b) const
@@ -1021,7 +1109,7 @@ namespace OkJsonReader
 		}
 
 		// if issue return empty proxy
-		return Proxy({ e_null, -1,-1, 0 }, _parsed);
+		return Proxy({ e_null, -1, -1, false, 0 }, _parsed);
 	}
 
 	Proxy Proxy::get_child(HashedKeyStripped key) const
@@ -1045,7 +1133,7 @@ namespace OkJsonReader
 		}
 
 		// if issue return empty proxy
-		return Proxy({ e_null, -1,-1, 0 }, _parsed);
+		return Proxy({ e_null, -1, -1, false, 0 }, _parsed);
 	}
 
 
