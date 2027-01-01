@@ -153,12 +153,13 @@ namespace OkJsonReader_Private
 			// fixme escape codes and utf8
 			for (; _read._b < _read._e; ++_read._b)
 			{
-				if (*_read._b == '\"')
-				{
-					// only break if not part of escape code
-					if (_read._b[-1] != '\\')
-						break;
-				}
+				char v = *_read._b;
+				if (v == '\"')
+					break;
+
+				// skip the escaped character too, it could be a " or a backslash
+				if (v == '\\' && _read._b + 1 < _read._e)
+					++_read._b;
 			}
 		}
 
@@ -172,14 +173,19 @@ namespace OkJsonReader_Private
 			{
 				int v = *_read._b;
 				if (v == '\"')
-				{
-					// do not break if part of escape code
-					if (_read._b[-1] != '\\')
-						break;
-				}
+					break;
 
 				h ^= v;
 				h *= k_fnv1a_mul;
+
+				// include the escaped character too, it could be a " or a backslash
+				if (v == '\\' && _read._b + 1 < _read._e)
+				{
+					++_read._b;
+					v = *_read._b;
+					h ^= v;
+					h *= k_fnv1a_mul;
+				}
 			}
 
 			return h;
@@ -316,7 +322,7 @@ namespace OkJsonReader_Private
 			ObjectStackElement o;
 
 			++_read._b; // skip '{'
-			for ( ; _read._b < _read._e ; )
+			for (;;) // end of text is an error in parse_key
 			{
 				skip_ws();
 
@@ -385,7 +391,7 @@ namespace OkJsonReader_Private
 
 			++_read._b; // skip '['
 
-			for (; _read._b < _read._e; )
+			for (;;) // end of text is an error in parse_value
 			{
 				skip_ws();
 
