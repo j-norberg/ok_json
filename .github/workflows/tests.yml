@@ -1,0 +1,45 @@
+# Builds and runs every file in tests, each one is a small program that returns 0 if it passes
+name: tests
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [g++, clang++]
+    name: ${{ matrix.compiler }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build and run tests
+        env:
+          CXX: ${{ matrix.compiler }}
+        run: |
+          for test in tests/*_test.cpp; do
+            echo "$test"
+            "$CXX" -std=c++17 -Wall -Wextra -g -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc src/*.cpp "$test" -o run_test
+            ./run_test
+          done
+
+  windows:
+    runs-on: windows-latest
+    name: msvc
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build and run tests
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          for %%t in (tests\*_test.cpp) do (
+            echo %%t
+            cl /nologo /std:c++17 /EHsc /W3 /Isrc src\*.cpp %%t /Fe:run_test.exe || exit /b 1
+            run_test.exe || exit /b 1
+          )
