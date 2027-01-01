@@ -1,5 +1,9 @@
 #include "ok_json_writer.h"
 
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <vector>
 
 
@@ -53,13 +57,70 @@ namespace OkJsonWriter
 			}
 		}
 
+		// adds quotes and applies escape codes
+		static void add_quoted(Writer& w, const char* str, size_t length)
+		{
+			w._dest.push_back('\"');
+			for (size_t i = 0; i < length; ++i)
+			{
+				char c = str[i];
+				switch (c)
+				{
+				case '\"': add_string(w, "\\\""); break;
+				case '\\': add_string(w, "\\\\"); break;
+				case '\b': add_string(w, "\\b"); break;
+				case '\f': add_string(w, "\\f"); break;
+				case '\n': add_string(w, "\\n"); break;
+				case '\r': add_string(w, "\\r"); break;
+				case '\t': add_string(w, "\\t"); break;
+
+				default:
+					if ((unsigned char)c < 0x20)
+					{
+						// other control characters
+						char buf[8];
+						snprintf(buf, sizeof(buf), "\\u%04x", (unsigned)c);
+						add_string(w, buf);
+					}
+					else
+					{
+						w._dest.push_back(c); // utf8 is kept as it is
+					}
+					break;
+				}
+			}
+			w._dest.push_back('\"');
+		}
+
 		static void add_number(Writer& w, double v)
 		{
+			if (!std::isfinite(v))
+			{
+				add_string(w, "null"); // json has no nan or inf
+				return;
+			}
+
+			// use the fewest digits that read back as the same double (17 is always enough)
 			const int k_bufs = 64;
 			char buf[k_bufs];
-			snprintf(buf, k_bufs, "%f", v);
-			// remove trailing 0s?
-			add_string(w, buf);
+			for (int digits = 15; digits <= 17; ++digits)
+			{
+				snprintf(buf, k_bufs, "%.*g", digits, v);
+				if (strtod(buf, nullptr) == v)
+					break;
+			}
+
+			// the decimal point depends on the locale (and can be several bytes), json needs '.'
+			bool in_point = false;
+			for (const char* c = buf; *c != 0; ++c)
+			{
+				bool is_point = strchr("0123456789+-e", *c) == nullptr;
+				if (!is_point)
+					w._dest.push_back(*c);
+				else if (!in_point)
+					w._dest.push_back('.');
+				in_point = is_point;
+			}
 		}
 
 		static void add_int(Writer& w, int v)
@@ -72,11 +133,8 @@ namespace OkJsonWriter
 
 		static void add_key(Writer& w, const char* key)
 		{
-			w._dest.push_back('\"'); // add quotes to key
-			add_string(w, key);
-			w._dest.push_back('\"'); // add quotes to key
+			add_quoted(w, key, strlen(key));
 			w._dest.push_back(':');
-
 		}
 
 		static void push_to_stack(Writer& w, Proxy* p)
@@ -175,17 +233,13 @@ namespace OkJsonWriter
 	void Proxy::add(const std::string& value, const char* key)
 	{
 		add_common(key);
-		_writer._dest.push_back('\"');
-		WriterHelper::add_string(_writer, value.c_str());
-		_writer._dest.push_back('\"');
+		WriterHelper::add_quoted(_writer, value.data(), value.size());
 	}
 
 	void Proxy::add(const char* value, const char* key)
 	{
 		add_common(key);
-		_writer._dest.push_back('\"');
-		WriterHelper::add_string(_writer, value);
-		_writer._dest.push_back('\"');
+		WriterHelper::add_quoted(_writer, value, strlen(value));
 	}
 
 	void Proxy::add(double value, const char* key)
