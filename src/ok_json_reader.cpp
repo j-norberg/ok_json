@@ -1,6 +1,7 @@
 #include "ok_json_reader.h"
 
 #include <cmath>
+#include <limits>
 #include <vector>
 #include <string>
 
@@ -17,11 +18,11 @@ namespace OkJsonReader_Private
 		k_power_table_size = 20,
 
 		// objects and arrays are parsed recursively, limit the nesting to protect the stack
-		k_max_parse_depth = 512,
-
-		// larger exponents are clamped (far outside the range of a double already)
-		k_max_exponent = 100000
+		k_max_parse_depth = 512
 	};
+
+	// larger exponents are clamped (more than the number of digits that fit in a text)
+	const int64_t k_max_exponent = 10000000000;
 
 	double k_power_table[k_power_table_size] = {
 	1.0,
@@ -211,9 +212,13 @@ namespace OkJsonReader_Private
 				case '7':
 				case '8':
 				case '9':
-					weight *= 10;
-					v *= 10;
-					v += (c - '0');
+					// ignore digits that are too small to matter, before weight becomes inf
+					if (weight < 1e300)
+					{
+						weight *= 10;
+						v *= 10;
+						v += (c - '0');
+					}
 					break;
 				default:
 					return v / weight;
@@ -222,40 +227,45 @@ namespace OkJsonReader_Private
 			return v / weight;
 		}
 
+		static bool is_digit(char c)
+		{
+			return c >= '0' && c <= '9';
+		}
+
 		// loop until not inside number
 		int64_t accept_digits()
 		{
-			int64_t v = 0;
+			// this many digits always fit
+			const int k_safe_digits = 18;
+			const char* safe_end = _read._e - _read._b > k_safe_digits ? _read._b + k_safe_digits : _read._e;
 
-			for (; _read._b < _read._e; ++_read._b)
-			{
-				char c = *_read._b;
-				switch (c)
-				{
-				case '0':
-				case '1':
-				case '2':
-				case '3':
-				case '4':
-				case '5':
-				case '6':
-				case '7':
-				case '8':
-				case '9':
-					v *= 10;
-					v += c - '0';
-					break;
-				default:
-					return v;
-				}
-			}
+			int64_t v = 0;
+			for (; _read._b < safe_end && is_digit(*_read._b); ++_read._b)
+				v = v * 10 + (*_read._b - '0');
 			return v;
 		}
 
-		// same as accept_digits but clamps, so that the result never overflows
-		int accept_exponent_digits()
+		// continue after accept_digits, for long numbers
+		// returns how many digits that did not fit, the number is then: v * 10^result
+		int64_t accept_more_digits(int64_t& v)
 		{
-			int v = 0;
+			const int64_t k_max = std::numeric_limits<int64_t>::max();
+			int64_t dropped_digits = 0;
+			for (; _read._b < _read._e && is_digit(*_read._b); ++_read._b)
+			{
+				int digit = *_read._b - '0';
+				if (dropped_digits == 0 && v <= (k_max - digit) / 10)
+					v = v * 10 + digit;
+				else
+					++dropped_digits;
+			}
+			return dropped_digits;
+		}
+
+		// same as accept_digits but clamps, so that the result never overflows
+		int64_t accept_exponent_digits()
+		{
+			int64_t v = 0;
 
 			for (; _read._b < _read._e; ++_read._b)
 			{
@@ -558,6 +568,7 @@ namespace OkJsonReader_Private
 
 			Type number_type = e_int; // a convenience...
 			int64_t whole = 0;
+			int64_t dropped_digits = 0;
 			double fraction = 0;
 
 			bool flip_sign = accept('-');
@@ -566,6 +577,8 @@ namespace OkJsonReader_Private
 			{
 				// digits until 
 				whole = accept_digits();
+				if (_read._b < _read._e && is_digit(*_read._b))
+					dropped_digits = accept_more_digits(whole);
 			}
 
 			bool has_fraction = accept('.');
@@ -580,8 +593,11 @@ namespace OkJsonReader_Private
 				}
 			}
 
-			double v = whole + fraction;
+			double v = (double)whole;
+			if (dropped_digits == 0) // otherwise the fraction is too small to matter
+				v += fraction;
 
+			int64_t exponent = 0;
 			bool has_exponent = accept('e','E');
 			if (has_exponent)
 			{
@@ -591,30 +607,28 @@ namespace OkJsonReader_Private
 				(void)dummy; // unused
 
 				// digits again
-				int exponent = accept_exponent_digits();
-				if (exponent != 0)
+				exponent = accept_exponent_digits();
+				if (exponent >= k_power_table_size || (flip_exponent_sign && exponent != 0))
 				{
-					double mul;
-					if (exponent < k_power_table_size)
-					{
-						mul = k_power_table[exponent];
-					}
-					else
-					{
-						number_type = e_number;
-						mul = pow(10.0, (double)exponent);
-					}
-
-					if (flip_exponent_sign)
-					{
-						number_type = e_number;
-						v /= mul;
-					}
-					else if (v != 0.0) // mul can be inf, and 0 * inf is nan
-					{
-						v *= mul;
-					}
+					number_type = e_number;
 				}
+
+				if (flip_exponent_sign)
+				{
+					exponent = -exponent;
+				}
+			}
+
+			// scale once, a long number with a negative exponent could overflow in between otherwise
+			exponent += dropped_digits;
+			if (exponent != 0 && v != 0.0) // the power can be inf, and 0 * inf is nan
+			{
+				int64_t size = exponent < 0 ? -exponent : exponent;
+				double mul = size < k_power_table_size ? k_power_table[size] : pow(10.0, (double)size);
+				if (exponent < 0)
+					v /= mul;
+				else
+					v *= mul;
 			}
 
 			if (flip_sign)
@@ -977,22 +991,22 @@ namespace OkJsonReader
 
 	bool Proxy::try_get(int& v) const
 	{
-		switch (_value._t)
+		if (_value._t != e_int && _value._t != e_number)
 		{
-		case e_int:
-			v = (int)_value._number;
-			return true;
-
-		case e_number:
-			puts("warning truncating number into int"); // maybe settings for runtime-warnings?
-			v = (int)_value._number;
-			return true;
-
-		default:break;
+			// fixme consider auto convert bool to int?
+			return false;
 		}
 
-		// fixme consider auto convert bool to int?
-		return false;
+		// has to fit, after removing the fraction (also false for inf)
+		double whole = std::trunc(_value._number);
+		if (!(whole >= std::numeric_limits<int>::min() && whole <= std::numeric_limits<int>::max()))
+			return false;
+
+		if (_value._t == e_number)
+			puts("warning truncating number into int"); // maybe settings for runtime-warnings?
+
+		v = (int)whole;
+		return true;
 	}
 
 	bool Proxy::try_get(double& v) const
@@ -1226,9 +1240,9 @@ namespace OkJsonReader
 		break;
 
 		case e_int:
-			int inum;
+			double inum; // can be larger than int
 			p.try_get(inum);
-			printf("[int] %d\n", inum);
+			printf("[int] %.0f\n", inum);
 			break;
 
 		case e_number:
