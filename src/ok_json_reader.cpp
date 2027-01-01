@@ -104,6 +104,47 @@ namespace OkJsonReader_Private
 		return false;
 	}
 
+	// guess how many object- and array-values there are, to allocate the vectors only once for most texts
+	// only looks at a few samples spread over the text, so the cost does not depend on the size
+	void guess_sizes(const char* text, int text_length, size_t& object_kvps, size_t& array_values)
+	{
+		const int k_short_length = 4096;
+		const int k_samples = 16;
+		const int k_sample_size = 128;
+
+		if (text_length <= k_short_length)
+		{
+			// not worth looking at the text, typical json has 10-40 characters for each value
+			object_kvps = array_values = text_length / 24 + 1;
+			return;
+		}
+
+		int keys = 0; // ends with ":
+		int children = 0; // the first is after { or [ and the others are after ,
+		for (int i = 0; i < k_samples; ++i)
+		{
+			const char* sample = text + (int64_t)(text_length - k_sample_size) * i / (k_samples - 1);
+			char previous = 0;
+			for (int j = 0; j < k_sample_size; ++j)
+			{
+				// no branches here, they are hard to predict
+				char c = sample[j];
+				keys += (c == ':') & (previous == '\"');
+				children += (c == ',') | (c == '[') | (c == '{');
+				previous = c;
+			}
+		}
+
+		// add some margin, a bit too much is better than having to grow
+		double scale = 1.125 * text_length / (k_samples * k_sample_size);
+		double guess_kvps = keys * scale;
+		double guess_values = children > keys ? (children - keys) * scale : 0.0;
+
+		// the shortest possible are "":1, and 1, (strings can look like there are more)
+		object_kvps = (size_t)std::fmin(guess_kvps, text_length / 5);
+		array_values = (size_t)std::fmin(guess_values, text_length / 2);
+	}
+
 	struct Parser
 	{
 		TextSpan _read; // read from here
@@ -1179,6 +1220,18 @@ namespace OkJsonReader
 		// not empty if the previous text had an error
 		_object_stack.clear();
 		_array_stack.clear();
+
+		// the vectors still grow if the guess is too small
+		size_t object_kvps = 0;
+		size_t array_values = 0;
+		guess_sizes(text, text_length, object_kvps, array_values);
+		_parsed._object_kvps.reserve(object_kvps);
+		_parsed._array_values.reserve(array_values);
+
+		// how much is needed here depends on the nesting, this is enough for most texts
+		const size_t k_stack_size = 256;
+		_object_stack.reserve(object_kvps < k_stack_size ? object_kvps : k_stack_size);
+		_array_stack.reserve(array_values < k_stack_size ? array_values : k_stack_size);
 
 		Parser parser(_object_stack, _array_stack);
 		parser.parse({text, text + text_length}, &_parsed);

@@ -41,6 +41,48 @@ static void dump(const Proxy& p, std::string& out)
 	}
 }
 
+static int check_same(const std::string& text)
+{
+	Reader reader;
+	std::string error;
+	std::string out;
+	if (reader.parse(text.data(), (int)text.size(), &error))
+		dump(reader.get_root(), out);
+	if (out == text)
+		return 0;
+
+	printf("FAILED: %s (%d characters)\n", text.substr(0, 40).c_str(), (int)text.size());
+	return 1;
+}
+
+// the reader guesses how much memory it needs from samples, it has to work when the guess is wrong
+static int test_misleading_sizes()
+{
+	int failures = 0;
+
+	// around the size where it starts to use samples (4096)
+	for (int length = 4080; length < 4110; ++length)
+		failures += check_same("[1,\"" + std::string(length - 7, 'x') + "\"]");
+
+	std::string values;
+	std::string members;
+	for (int i = 0; i < 5000; ++i)
+	{
+		values += "[1],";
+		members += "\"a\":{\"b\":1},";
+	}
+
+	// looks like a lot more than there is
+	failures += check_same("[\"" + std::string(100000, ',') + "\"]");
+	failures += check_same("[\"" + std::string(100000, ':') + "\",\"" + std::string(100000, '{') + "\"]");
+
+	// looks like less than there is, all values are close together in a long text
+	const std::string filler = '"' + std::string(3000000, 'x') + '"';
+	failures += check_same("[" + filler + "," + values + filler + "]");
+	failures += check_same("{\"c\":" + filler + "," + members + "\"d\":" + filler + "}");
+	return failures;
+}
+
 static int test_out_of_range()
 {
 	const char* documents[] = { "{}", "[]", "{\"a\":1}", "[1]", "[[1,2],{\"a\":1}]", "1", "\"text\"", "null" };
@@ -115,6 +157,7 @@ int main()
 	}
 
 	failures += test_out_of_range();
+	failures += test_misleading_sizes();
 
 	if (failures == 0)
 		puts("all tests passed");
