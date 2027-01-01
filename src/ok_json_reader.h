@@ -127,7 +127,7 @@ namespace OkJsonReader
 		bool try_get(TextSpan& v) const; // points to the source-text, no allocation, escape-codes are still in here
 		bool try_get(std::string& v) const; // copy with escape-codes applied (do not unescape again)
 		bool try_get(bool& v) const;
-		bool try_get(int& v) const;
+		bool try_get(int& v) const; // false if the number does not fit in an int
 		bool try_get(double& v) const;
 		bool try_get(float& v) const;
 
