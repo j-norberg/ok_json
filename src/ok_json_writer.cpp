@@ -183,15 +183,6 @@ namespace OkJsonWriter
 
 
 	//////////////////////////////////////////////
-	Writer::Writer(bool add_comment)
-	{
-		if (add_comment)
-		{
-			WriterHelper::add_string(*this, "// ok_json 0.2\n");
-		}
-	}
-
-	//////////////////////////////////////////////
 	Writer::Container::Container(Proxy* p, Type type)
 		:_proxy(p)
 		,_type(type)

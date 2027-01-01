@@ -131,7 +131,6 @@ Output:
 - `_dest` does not end with a 0. Use `_dest.size()`, also when passing it to `Reader::parse`.
 - Strings and keys are escaped for you. Text should be utf8.
 - `nan` and `inf` are written as `null`.
-- `Writer writer(true)` starts the text with a comment with the version of ok_json. Most other json parsers do not accept that.
 
 ## Tests
 

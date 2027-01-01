@@ -107,22 +107,10 @@ static void test_locale()
 	setlocale(LC_NUMERIC, "C");
 }
 
-static void test_comment()
-{
-	Writer without;
-	check_equal(get_json(without), "");
-
-	Writer with(true);
-	{
-		Proxy a(with, e_array);
-	}
-	check_equal(get_json(with), "// ok_json 0.2\n[]");
-	check(!with.has_error(), "comment is not an error");
-}
-
 static void test_correct_use()
 {
 	Writer w;
+	check_equal(get_json(w), "");
 	{
 		Proxy root(w, e_object);
 		check(root.add(1, "a"), "add to object");
@@ -219,7 +207,6 @@ static void test_wrong_order()
 
 int main()
 {
-	test_comment();
 	test_correct_use();
 	test_wrong_key();
 	test_wrong_order();
