@@ -37,6 +37,22 @@ int main()
 	check_error("[1 /x\n]", "line: 1, col: 5 desc: comment starts with //");
 	check_error(std::string(513, '[') + std::string(513, ']'), "line: 1, col: 513 desc: nested too deep");
 
+	// incomplete numbers
+	check_error("-", "line: 1, col: 2 desc: number needs a digit after -");
+	check_error("-a", "line: 1, col: 2 desc: number needs a digit after -");
+	check_error("--1", "line: 1, col: 2 desc: number needs a digit after -");
+	check_error("-.5", "line: 1, col: 2 desc: number needs a digit after -");
+	check_error("1.", "line: 1, col: 3 desc: number needs a digit after .");
+	check_error("1.e5", "line: 1, col: 3 desc: number needs a digit after .");
+	check_error("[0.,1]", "line: 1, col: 4 desc: number needs a digit after .");
+	check_error("1e", "line: 1, col: 3 desc: number needs a digit in the exponent");
+	check_error("1E+", "line: 1, col: 4 desc: number needs a digit in the exponent");
+	check_error("1e-+5", "line: 1, col: 4 desc: number needs a digit in the exponent");
+	check_error("1e+-5", "line: 1, col: 4 desc: number needs a digit in the exponent");
+	check_error("{\"a\":-}", "line: 1, col: 7 desc: number needs a digit after -");
+	check_error("01", "line: 1, col: 2 desc: expecting EOF");
+	check_error("-01", "line: 1, col: 3 desc: expecting EOF");
+
 	// the text ends too early
 	check_error("", "line: 1, col: 1 desc: expecting value");
 	check_error("[1,", "line: 1, col: 4 desc: expecting value");

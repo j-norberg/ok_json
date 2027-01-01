@@ -47,6 +47,17 @@ static void check_int(const char* text, bool fits, int expected = 0)
 
 int main()
 {
+	// all the parts that a number can have
+	check_double("0", e_int);
+	check_double("-0", e_int);
+	check_double("0.5", e_number);
+	check_double("-10.25", e_number);
+	check_double("0e0", e_int);
+	check_double("1e5", e_int);
+	check_double("1E+5", e_int);
+	check_double("1.5e-5", e_number);
+	check_double("-0.1E-10", e_number);
+
 	const std::string zeros(400, '0');
 	const std::string ones(400, '1');
 
