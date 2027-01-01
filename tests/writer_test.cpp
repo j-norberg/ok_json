@@ -6,6 +6,7 @@
 
 #include <clocale>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <limits>
@@ -120,6 +121,41 @@ static void test_numbers()
 		if (strtod(s.c_str(), nullptr) != v)
 			check_equal(s, "the same double");
 	}
+}
+
+static void test_integers()
+{
+	check_equal(write_value(std::numeric_limits<int>::min()), "-2147483648");
+	check_equal(write_value(std::numeric_limits<int32_t>::max()), "2147483647");
+	check_equal(write_value(std::numeric_limits<uint32_t>::max()), "4294967295");
+	check_equal(write_value(std::numeric_limits<int64_t>::min()), "-9223372036854775808");
+	check_equal(write_value(std::numeric_limits<int64_t>::max()), "9223372036854775807");
+	check_equal(write_value(std::numeric_limits<uint64_t>::max()), "18446744073709551615");
+	check_equal(write_value((int64_t)9007199254740993), "9007199254740993"); // not exact as double
+
+	// these are different types on different platforms
+	check_equal(write_value(-1L), "-1");
+	check_equal(write_value(1UL), "1");
+	check_equal(write_value(-1LL), "-1");
+	check_equal(write_value(1ULL), "1");
+	check_equal(write_value((size_t)123), "123");
+
+	// small types are converted to int
+	check_equal(write_value((short)-7), "-7");
+	check_equal(write_value((uint8_t)255), "255");
+
+	// not mixed up with the other types
+	check_equal(write_value(0), "0");
+	check_equal(write_value(false), "false");
+	check_equal(write_value(1.0f), "1");
+
+	Writer w;
+	{
+		Proxy o(w, e_object);
+		check(o.add((int64_t)-5, "a") && o.add((size_t)6, "b"), "integers with key");
+		check(!o.add((int64_t)7), "integer without key");
+	}
+	check_equal(get_json(w), "{\"a\":-5,\"b\":6}");
 }
 
 static void test_locale()
@@ -240,6 +276,7 @@ int main()
 	test_strings();
 	test_null();
 	test_numbers();
+	test_integers();
 	test_locale();
 
 	if (g_failures == 0)
