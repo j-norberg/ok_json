@@ -60,7 +60,7 @@ namespace OkJsonWriter
 
 		// Add scalar, returns false if it was skipped
 		bool add( const std::string&	value, const char* key = nullptr);
-		bool add( const char*			value, const char* key = nullptr);
+		bool add( const char*			value, const char* key = nullptr); // nullptr is written as null
 		bool add( double				value, const char* key = nullptr);
 		bool add( int					value, const char* key = nullptr);
 		bool add( bool					value, const char* key = nullptr);

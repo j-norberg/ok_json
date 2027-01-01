@@ -130,7 +130,7 @@ Output:
 - Objects and arrays are closed when their `Proxy` goes out of scope, so the text is complete after that.
 - `_dest` is not null-terminated. Use `_dest.size()`, also when passing it to `Reader::parse`.
 - Strings and keys are escaped for you. Text should be utf8.
-- `nan` and `inf` are written as `null`.
+- Use `add(nullptr, "key")` to write `null`. A `const char*` that is `nullptr` is also written as `null`, and so are `nan` and `inf`.
 
 ## Tests
 
