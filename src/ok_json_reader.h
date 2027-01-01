@@ -162,6 +162,10 @@ namespace OkJsonReader
 
 	private:
 		Parsed _parsed;
+
+		// only used while parsing, kept here to reuse the memory
+		std::vector<KvP> _object_stack;
+		std::vector<Value> _array_stack;
 	};
 
 	void debug_print_tree(const Proxy& p);

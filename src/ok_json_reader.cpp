@@ -113,13 +113,19 @@ namespace OkJsonReader_Private
 		int _parse_depth = 0;
 
 		// children of all objects and arrays that are still being parsed (innermost last)
-		// shared, to avoid allocating for every object and array
-		std::vector<KvP> _object_stack;
-		std::vector<Value> _array_stack;
+		// shared, to avoid allocating for every object and array (owned by the reader, to reuse the memory)
+		std::vector<KvP>& _object_stack;
+		std::vector<Value>& _array_stack;
 
 		// error into
 		bool _error = false;
 		std::string _error_description;
+
+		Parser(std::vector<KvP>& object_stack, std::vector<Value>& array_stack)
+			:_object_stack(object_stack)
+			,_array_stack(array_stack)
+		{
+		}
 
 		void skip_ws()
 		{
@@ -1173,7 +1179,11 @@ namespace OkJsonReader
 		_parsed._array_values.clear();
 		_parsed._object_kvps.clear();
 
-		Parser parser;
+		// not empty if the previous text had an error
+		_object_stack.clear();
+		_array_stack.clear();
+
+		Parser parser(_object_stack, _array_stack);
 		parser.parse({text, text + text_length}, &_parsed);
 
 		// check error
