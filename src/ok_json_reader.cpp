@@ -1050,6 +1050,9 @@ namespace OkJsonReader
 
 	TextSpan Proxy::get_key(int i) const
 	{
+		if (_value._t != e_object || i < 0 || i >= size())
+			return TextSpan();
+
 		const char* text = _parsed->_text._b;
 		Key k = _parsed->_object_kvps[_value._b + i]._k;
 		return { text + k._b, text + k._e };
@@ -1060,7 +1063,7 @@ namespace OkJsonReader
 		switch (_value._t)
 		{
 		case e_array:
-			if (i < size())
+			if (i >= 0 && i < size())
 			{
 				Value v = _parsed->_array_values[_value._b + i];
 				return Proxy(v, _parsed);
@@ -1068,7 +1071,7 @@ namespace OkJsonReader
 			break;
 
 		case e_object:
-			if (i < size())
+			if (i >= 0 && i < size())
 			{
 				Value v = _parsed->_object_kvps[_value._b + i]._v;
 				return Proxy(v, _parsed);
