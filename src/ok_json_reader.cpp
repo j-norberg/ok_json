@@ -46,16 +46,6 @@ namespace OkJsonReader_Private
 	10000000000000000000.0,
 	};
 
-	struct ObjectStackElement
-	{
-		std::vector<KvP> _object_kvps;
-	};
-
-	struct ArrayStackElement
-	{
-		std::vector<Value> _array_values;
-	};
-
 	bool calculate_line_col(TextSpan full_text, TextSpan read, int& line, int& col)
 	{
 		const char* s = read._b;
@@ -120,6 +110,11 @@ namespace OkJsonReader_Private
 		Parsed* _dest = nullptr;
 
 		int _parse_depth = 0;
+
+		// children of all objects and arrays that are still being parsed (innermost last)
+		// shared, to avoid allocating for every object and array
+		std::vector<KvP> _object_stack;
+		std::vector<Value> _array_stack;
 
 		// error into
 		bool _error = false;
@@ -318,8 +313,8 @@ namespace OkJsonReader_Private
 				return { e_null, -1, -1, 0 };
 			}
 
-			// fixme push to object-stack
-			ObjectStackElement o;
+			// children of this object are on the stack from here
+			size_t stack_begin = _object_stack.size();
 
 			++_read._b; // skip '{'
 			for (;;) // end of text is an error in parse_key
@@ -352,7 +347,7 @@ namespace OkJsonReader_Private
 				}
 
 				KvP kvp{k,v};
-				o._object_kvps.push_back(kvp);
+				_object_stack.push_back(kvp);
 
 				skip_ws();
 				if (accept('}'))
@@ -366,12 +361,12 @@ namespace OkJsonReader_Private
 				};
 			}
 
-			// copy kvp from stack to "parsed"
+			// move kvps from stack to "parsed"
 			int object_begin = (int)_dest->_object_kvps.size();
-			_dest->_object_kvps.insert(_dest->_object_kvps.end(), o._object_kvps.begin(), o._object_kvps.end());
+			_dest->_object_kvps.insert(_dest->_object_kvps.end(), _object_stack.begin() + stack_begin, _object_stack.end());
 			int object_end = (int)_dest->_object_kvps.size();
+			_object_stack.erase(_object_stack.begin() + stack_begin, _object_stack.end());
 
-			// fixme pop from object-stack
 			--_parse_depth;
 
 			// return the value
@@ -386,8 +381,8 @@ namespace OkJsonReader_Private
 				return { e_null, -1, -1, 0 };
 			}
 
-			// fixme push to array-stack
-			ArrayStackElement a;
+			// children of this array are on the stack from here
+			size_t stack_begin = _array_stack.size();
 
 			++_read._b; // skip '['
 
@@ -405,7 +400,7 @@ namespace OkJsonReader_Private
 					return { e_null, -1, -1, 0 };
 				}
 
-				a._array_values.push_back(v);
+				_array_stack.push_back(v);
 
 				skip_ws();
 
@@ -421,12 +416,12 @@ namespace OkJsonReader_Private
 				}
 			}
 
-			// copy kvp from stack to "parsed"
+			// move values from stack to "parsed"
 			int array_begin = (int)_dest->_array_values.size();
-			_dest->_array_values.insert(_dest->_array_values.end(), a._array_values.begin(), a._array_values.end());
+			_dest->_array_values.insert(_dest->_array_values.end(), _array_stack.begin() + stack_begin, _array_stack.end());
 			int array_end = (int)_dest->_array_values.size();
+			_array_stack.erase(_array_stack.begin() + stack_begin, _array_stack.end());
 
-			// fixme pop from object-stack
 			--_parse_depth;
 
 			// return the value
