@@ -41,6 +41,38 @@ static void dump(const Proxy& p, std::string& out)
 	}
 }
 
+static int test_out_of_range()
+{
+	const char* documents[] = { "{}", "[]", "{\"a\":1}", "[1]", "[[1,2],{\"a\":1}]", "1", "\"text\"", "null" };
+	int failures = 0;
+	for (const char* text : documents)
+	{
+		Reader reader;
+		std::string error;
+		reader.parse(text, -1, &error);
+		Proxy root = reader.get_root();
+
+		const int indices[] = { -2147483647 - 1, -1, root.size(), root.size() + 1, 2147483647 };
+		for (int i : indices)
+		{
+			TextSpan key = root.get_key(i);
+			if (root.get_child(i).debug_get_type() != e_null || key._b != nullptr || key._e != nullptr)
+			{
+				++failures;
+				printf("FAILED: index %d in %s\n", i, text);
+			}
+		}
+
+		// only objects have keys
+		if (root.debug_get_type() != e_object && root.get_key(0)._b != nullptr)
+		{
+			++failures;
+			printf("FAILED: key in %s\n", text);
+		}
+	}
+	return failures;
+}
+
 int main()
 {
 	// compact json, should come back exactly the same
@@ -81,6 +113,8 @@ int main()
 			puts("FAILED: truncated text was accepted");
 		}
 	}
+
+	failures += test_out_of_range();
 
 	if (failures == 0)
 		puts("all tests passed");

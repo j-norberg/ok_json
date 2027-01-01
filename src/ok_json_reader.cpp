@@ -113,13 +113,19 @@ namespace OkJsonReader_Private
 		int _parse_depth = 0;
 
 		// children of all objects and arrays that are still being parsed (innermost last)
-		// shared, to avoid allocating for every object and array
-		std::vector<KvP> _object_stack;
-		std::vector<Value> _array_stack;
+		// shared, to avoid allocating for every object and array (owned by the reader, to reuse the memory)
+		std::vector<KvP>& _object_stack;
+		std::vector<Value>& _array_stack;
 
 		// error into
 		bool _error = false;
 		std::string _error_description;
+
+		Parser(std::vector<KvP>& object_stack, std::vector<Value>& array_stack)
+			:_object_stack(object_stack)
+			,_array_stack(array_stack)
+		{
+		}
 
 		void skip_ws()
 		{
@@ -1050,6 +1056,9 @@ namespace OkJsonReader
 
 	TextSpan Proxy::get_key(int i) const
 	{
+		if (_value._t != e_object || i < 0 || i >= size())
+			return TextSpan();
+
 		const char* text = _parsed->_text._b;
 		Key k = _parsed->_object_kvps[_value._b + i]._k;
 		return { text + k._b, text + k._e };
@@ -1060,7 +1069,7 @@ namespace OkJsonReader
 		switch (_value._t)
 		{
 		case e_array:
-			if (i < size())
+			if (i >= 0 && i < size())
 			{
 				Value v = _parsed->_array_values[_value._b + i];
 				return Proxy(v, _parsed);
@@ -1068,7 +1077,7 @@ namespace OkJsonReader
 			break;
 
 		case e_object:
-			if (i < size())
+			if (i >= 0 && i < size())
 			{
 				Value v = _parsed->_object_kvps[_value._b + i]._v;
 				return Proxy(v, _parsed);
@@ -1166,7 +1175,15 @@ namespace OkJsonReader
 				++text_length;
 		}
 
-		Parser parser;
+		// remove the previous result, but keep the memory
+		_parsed._array_values.clear();
+		_parsed._object_kvps.clear();
+
+		// not empty if the previous text had an error
+		_object_stack.clear();
+		_array_stack.clear();
+
+		Parser parser(_object_stack, _array_stack);
 		parser.parse({text, text + text_length}, &_parsed);
 
 		// check error

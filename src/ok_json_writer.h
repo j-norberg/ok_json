@@ -21,9 +21,6 @@ namespace OkJsonWriter
 	// this is user-facing
 	struct Writer
 	{
-		// the comment is the version of ok_json, it is not valid in standard json
-		explicit Writer(bool add_comment = false);
-
 		std::vector<char> _dest;
 
 		// true if anything was skipped because it was added in the wrong place (see Proxy)

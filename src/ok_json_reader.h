@@ -132,8 +132,8 @@ namespace OkJsonReader
 		bool try_get(float& v) const;
 
 		int size() const; // valid for string, array and object only
-		TextSpan get_key(int i) const; // valid for object only
-		Proxy get_child(int i) const; // valid for array and object only
+		TextSpan get_key(int i) const; // valid for object only, otherwise (or if out of range) _b and _e are nullptr
+		Proxy get_child(int i) const; // valid for array and object only, otherwise (or if out of range) the result is null
 		Proxy get_child(HashedKey key_string) const; // valid only for object, get value by key
 		Proxy get_child(HashedKeyStripped key) const; // same as above but skips full string-compare (only hash + length)
 
@@ -154,6 +154,7 @@ namespace OkJsonReader
 	// parser
 	struct Reader
 	{
+		// can be called again, this makes proxy-objects from the previous text invalid
 		bool parse(const char* text, int text_length = -1, std::string* put_error_here = nullptr);
 
 		// warning, the proxy-objects will point to the submitted text above
@@ -161,6 +162,10 @@ namespace OkJsonReader
 
 	private:
 		Parsed _parsed;
+
+		// only used while parsing, kept here to reuse the memory
+		std::vector<KvP> _object_stack;
+		std::vector<Value> _array_stack;
 	};
 
 	void debug_print_tree(const Proxy& p);
