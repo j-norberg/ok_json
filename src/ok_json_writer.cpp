@@ -135,11 +135,17 @@ namespace OkJsonWriter
 			}
 		}
 
-		static void add_int(Writer& w, int v)
+		static void add_integer(Writer& w, long long v)
 		{
-			const int k_bufs = 64;
-			char buf[k_bufs];
-			snprintf(buf, k_bufs, "%d", v);
+			char buf[32];
+			snprintf(buf, sizeof(buf), "%lld", v);
+			add_string(w, buf);
+		}
+
+		static void add_integer(Writer& w, unsigned long long v)
+		{
+			char buf[32];
+			snprintf(buf, sizeof(buf), "%llu", v);
 			add_string(w, buf);
 		}
 
@@ -237,10 +243,39 @@ namespace OkJsonWriter
 
 	bool Proxy::add(int value, const char* key)
 	{
+		return add((long long)value, key);
+	}
+
+	bool Proxy::add(unsigned int value, const char* key)
+	{
+		return add((unsigned long long)value, key);
+	}
+
+	bool Proxy::add(long value, const char* key)
+	{
+		return add((long long)value, key);
+	}
+
+	bool Proxy::add(unsigned long value, const char* key)
+	{
+		return add((unsigned long long)value, key);
+	}
+
+	bool Proxy::add(long long value, const char* key)
+	{
 		if (!WriterHelper::begin_value(_writer, this, key))
 			return false;
 
-		WriterHelper::add_int(_writer, value);
+		WriterHelper::add_integer(_writer, value);
+		return true;
+	}
+
+	bool Proxy::add(unsigned long long value, const char* key)
+	{
+		if (!WriterHelper::begin_value(_writer, this, key))
+			return false;
+
+		WriterHelper::add_integer(_writer, value);
 		return true;
 	}
 

@@ -63,6 +63,11 @@ namespace OkJsonWriter
 		bool add( const char*			value, const char* key = nullptr); // nullptr is written as null
 		bool add( double				value, const char* key = nullptr);
 		bool add( int					value, const char* key = nullptr);
+		bool add( unsigned int			value, const char* key = nullptr);
+		bool add( long					value, const char* key = nullptr);
+		bool add( unsigned long			value, const char* key = nullptr);
+		bool add( long long				value, const char* key = nullptr);
+		bool add( unsigned long long	value, const char* key = nullptr);
 		bool add( bool					value, const char* key = nullptr);
 
 		Writer& get_writer()
