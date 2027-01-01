@@ -21,48 +21,58 @@ namespace OkJsonWriter
 	// this is user-facing
 	struct Writer
 	{
-		Writer();
+		// the comment is the version of ok_json, it is not valid in standard json
+		explicit Writer(bool add_comment = false);
 
 		std::vector<char> _dest;
+
+		// true if anything was skipped because it was added in the wrong place (see Proxy)
+		bool has_error() const
+		{
+			return _error;
+		}
 
 	private:
 		struct Container
 		{
 			Proxy* _proxy; // to keep track of what proxy pushed this entry
+			Type _type;
 			int _size = 0; // how many entries are added to this container
 
-			Container(Proxy* p);
+			Container(Proxy* p, Type type);
 		};
 
 		std::vector<Container> _stack;
+		bool _error = false;
 		friend WriterHelper;
 	};
 
 	// the proxy is either an array or an object
 	struct Proxy
 	{
-		// key == nullptr is adding only a value, only valid for array
+		// key == nullptr is adding only a value, only valid for array (and for the outermost container)
+		// values in an object always need a key
 
-		// Add container
+		// Anything added in the wrong place is skipped, and sets has_error on the writer:
+		// - missing key in an object, or a key in an array
+		// - adding to a proxy while a container inside of it is still open
+
+		// Add container, inside the innermost container that is still open
 		Proxy(Writer& writer, Type type, const char* key = nullptr);
 		~Proxy();
 
-		// Add scalar
-		void add( const std::string&	value, const char* key = nullptr);
-		void add( const char*			value, const char* key = nullptr);
-		void add( double				value, const char* key = nullptr);
-		void add( int					value, const char* key = nullptr);
-		void add( bool					value, const char* key = nullptr);
+		// Add scalar, returns false if it was skipped
+		bool add( const std::string&	value, const char* key = nullptr);
+		bool add( const char*			value, const char* key = nullptr);
+		bool add( double				value, const char* key = nullptr);
+		bool add( int					value, const char* key = nullptr);
+		bool add( bool					value, const char* key = nullptr);
 
 		Writer& get_writer()
 		{
 			return _writer;
 		};
 	private:
-
-		void add_common(const char* key);
-
-		Type _type;
 		Writer& _writer;
 
 		friend WriterHelper;
