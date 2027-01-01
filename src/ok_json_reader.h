@@ -26,6 +26,7 @@ namespace OkJsonReader
 		Type _t;
 		int32_t _b;
 		int32_t _e;
+		bool _has_escapes; // only for strings (fits in the padding before _number)
 		double _number;
 	};
 
@@ -79,7 +80,7 @@ namespace OkJsonReader
 		// objects
 		std::vector<KvP> _object_kvps; // objects index into here
 		
-		Value _root { e_null, -1, -1, 0 }; // null-value
+		Value _root { e_null, -1, -1, false, 0 }; // null-value
 	};
 
 	///////////////////////////////////////////////////////////////////////////////////////
@@ -115,11 +116,16 @@ namespace OkJsonReader
 		Type debug_get_type() const;
 		TextSpan debug_get_as_raw_string() const; // available for all types (not objects or arrays) "raw" means that escape codes are still in here
 
-		static std::string unescape(TextSpan text); // applies escape-codes
+		// applies escape-codes, the result is utf8
+		// (invalid escape-codes are kept as they are, unpaired surrogates become U+FFFD)
+		static std::string unescape(TextSpan text);
+
+		// true for a string with escape-codes, when false the TextSpan is already the final text
+		bool has_escapes() const;
 
 		// simplest getters (returns valid)
-		bool try_get(TextSpan& v) const;
-		bool try_get(std::string& v) const;
+		bool try_get(TextSpan& v) const; // points to the source-text, no allocation, escape-codes are still in here
+		bool try_get(std::string& v) const; // copy with escape-codes applied (do not unescape again)
 		bool try_get(bool& v) const;
 		bool try_get(int& v) const;
 		bool try_get(double& v) const;
