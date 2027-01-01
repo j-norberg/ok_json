@@ -280,13 +280,22 @@ namespace OkJsonReader_Private
 			return v;
 		}
 
+		// only keeps the first error, anything after that is just a consequence of it
+		void set_error(const char* description)
+		{
+			if (_error)
+				return;
+
+			_error = true;
+			line_and_col_to_string(_dest->_text, _read, _error_description, description);
+		}
+
 		// returns false (and sets error) if nested too deep
 		bool enter_container()
 		{
 			if (_parse_depth >= k_max_parse_depth)
 			{
-				_error = true;
-				line_and_col_to_string(_dest->_text, _read, _error_description, "nested too deep");
+				set_error("nested too deep");
 				return false;
 			}
 
@@ -299,8 +308,7 @@ namespace OkJsonReader_Private
 			// ensure "
 			if (!accept('\"'))
 			{
-				_error = true;
-				line_and_col_to_string(_dest->_text, _read, _error_description, "key needs to start with \"");
+				set_error("key needs to start with \"");
 				return { -1, -1, 0 };
 			}
 
@@ -311,8 +319,7 @@ namespace OkJsonReader_Private
 			uint64_t key_hash = skip_key();
 			if (!accept('\"'))
 			{
-				_error = true;
-				line_and_col_to_string(_dest->_text, _read, _error_description, "key needs to end with \"");
+				set_error("key needs to end with \"");
 				return { -1, -1, 0 };
 			}
 
@@ -350,8 +357,7 @@ namespace OkJsonReader_Private
 				skip_ws();
 				if (!accept(':'))
 				{
-					_error = true;
-					line_and_col_to_string(_dest->_text, _read, _error_description, "need \":\" after key");
+					set_error("need \":\" after key");
 					return { e_null, -1, -1, false, 0 };
 				}
 
@@ -371,8 +377,7 @@ namespace OkJsonReader_Private
 
 				if (!accept(','))
 				{
-					_error = true;
-					line_and_col_to_string(_dest->_text, _read, _error_description, "need \",\" between key-values");
+					set_error("need \",\" between key-values");
 					return { e_null, -1, -1, false, 0 }; // null-value is error...
 				};
 			}
@@ -426,8 +431,7 @@ namespace OkJsonReader_Private
 
 				if (!accept(','))
 				{
-					_error = true;
-					line_and_col_to_string(_dest->_text, _read, _error_description, "need \",\" between values");
+					set_error("need \",\" between values");
 					return { e_null, -1, -1, false, 0 }; // null-value is error...
 				}
 			}
@@ -451,8 +455,7 @@ namespace OkJsonReader_Private
 
 			if (!accept('/'))
 			{
-				_error = true;
-				line_and_col_to_string(_dest->_text, _read, _error_description, "comment starts with //");
+				set_error("comment starts with //");
 				return;
 			}
 
@@ -479,8 +482,7 @@ namespace OkJsonReader_Private
 			bool has_escapes = skip_string();
 			if (!accept('\"'))
 			{
-				_error = true;
-				line_and_col_to_string(_dest->_text, _read, _error_description, "string needs to end with \"");
+				set_error("string needs to end with \"");
 				return { e_null, -1, -1, false, 0 };
 			}
 
@@ -497,8 +499,7 @@ namespace OkJsonReader_Private
 
 			if (!accept_literal("rue", 3))
 			{
-				_error = true;
-				line_and_col_to_string(_dest->_text, _read, _error_description, "invalid value, expecting \"true\"");
+				set_error("invalid value, expecting \"true\"");
 				return { e_null, -1, -1, false, 0 };
 			}
 
@@ -513,8 +514,7 @@ namespace OkJsonReader_Private
 
 			if (!accept_literal("alse", 4))
 			{
-				_error = true;
-				line_and_col_to_string(_dest->_text, _read, _error_description, "invalid value, expecting \"false\"");
+				set_error("invalid value, expecting \"false\"");
 				return { e_null, -1, -1, false, 0 };
 			}
 
@@ -647,8 +647,7 @@ namespace OkJsonReader_Private
 
 			if (!accept_literal("ull", 3))
 			{
-				_error = true;
-				line_and_col_to_string(_dest->_text, _read, _error_description, "invalid value, expecting \"null\"");
+				set_error("invalid value, expecting \"null\"");
 				return { e_null, -1, -1, false, 0 };
 			}
 
@@ -686,8 +685,7 @@ namespace OkJsonReader_Private
 
 			// error
 			// expecting a value got "character"
-			_error = true;
-			line_and_col_to_string(_dest->_text, _read, _error_description, "expecting value");
+			set_error("expecting value");
 			return { e_null, -1, -1, false, 0 }; // null-value is error...
 		}
 
@@ -706,8 +704,7 @@ namespace OkJsonReader_Private
 
 			if (_read._b < _read._e)
 			{
-				_error = true;
-				line_and_col_to_string(_dest->_text, _read, _error_description, "expecting EOF");
+				set_error("expecting EOF");
 			}
 		}
 	};
