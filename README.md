@@ -1,3 +1,142 @@
 # ok_json
 
 A json parser (reader writer) with the goal of minimizing allocations.
+
+- Strings are not copied while parsing, they point into the source text.
+- Objects and arrays are stored in two flat vectors, not one allocation each.
+- No dependencies except the C++ standard library.
+
+## Getting started
+
+Add the files in `src` to your project. The reader and the writer are independent, so you can use only one of them. Tested with GCC and Clang, using C++17.
+
+## Reading
+
+```cpp
+#include "ok_json_reader.h"
+
+#include <cstdio>
+#include <string>
+
+int main()
+{
+	const char* text = R"({
+		"name": "Ada",
+		"age": 36,
+		"tags": ["math", "code"]
+	})";
+
+	OkJsonReader::Reader reader;
+	std::string error;
+	if (!reader.parse(text, -1, &error)) // -1 means that the text ends with a 0
+	{
+		printf("%s\n", error.c_str()); // has line and column
+		return 1;
+	}
+
+	OkJsonReader::Proxy root = reader.get_root();
+
+	std::string name;
+	if (root.get_child("name").try_get(name))
+		printf("name: %s\n", name.c_str());
+
+	int age = 0;
+	if (root.get_child("age").try_get(age))
+		printf("age: %d\n", age);
+
+	OkJsonReader::Proxy tags = root.get_child("tags");
+	for (int i = 0; i < tags.size(); ++i)
+	{
+		std::string tag;
+		if (tags.get_child(i).try_get(tag))
+			printf("tag: %s\n", tag.c_str());
+	}
+
+	// all keys in an object
+	for (int i = 0; i < root.size(); ++i)
+	{
+		OkJsonReader::TextSpan key = root.get_key(i);
+		printf("key: %.*s\n", (int)(key._e - key._b), key._b);
+	}
+}
+```
+
+`try_get` returns `false` if the value has another type, if the key does not exist, or if a number does not fit in an `int`.
+
+### Strings without copying
+
+`try_get` with a `TextSpan` never allocates, but the span still has the escape codes (like `\n`) from the source text. Use `has_escapes` to know if that matters:
+
+```cpp
+OkJsonReader::TextSpan span;
+if (value.try_get(span))
+{
+	if (!value.has_escapes())
+		use(span._b, span._e); // already the final text
+	else
+		use(OkJsonReader::Proxy::unescape(span)); // makes a copy
+}
+```
+
+`try_get` with a `std::string` always gives the final text, do not unescape it again.
+
+### Good to know
+
+- **Lifetime:** the source text and the `Reader` have to stay alive (and not be moved) for as long as you use a `Proxy` or `TextSpan`.
+- **Use a new `Reader` for each text.** Parsing again with the same one keeps the old data in memory.
+- **Index:** `get_key` and `get_child` with an index need `0 <= i < size()`. Only use `get_key` on objects.
+- **Keys** are compared as they are in the source text, including escape codes. If a key occurs more than once, the first one is used.
+- **Numbers** are stored as `double`, so integers above 2^53 are not exact.
+- **Nesting** is limited to 512 levels.
+- **Extensions:** `//` comments and trailing commas are accepted.
+
+## Writing
+
+```cpp
+#include "ok_json_writer.h"
+
+#include <cstdio>
+
+int main()
+{
+	using namespace OkJsonWriter;
+
+	Writer writer;
+	{
+		Proxy root(writer, e_object);
+		root.add("Ada", "name"); // the value is first, then the key
+		root.add(36, "age");
+		{
+			Proxy tags(writer, e_array, "tags");
+			tags.add("math"); // no key in arrays
+			tags.add("code");
+		} // closes the array
+		root.add(true, "active");
+	} // closes the object
+
+	if (writer.has_error())
+		return 1; // something was added in the wrong place, and skipped
+
+	fwrite(writer._dest.data(), 1, writer._dest.size(), stdout);
+}
+```
+
+Output:
+
+```json
+{"name":"Ada","age":36,"tags":["math","code"],"active":true}
+```
+
+- Objects and arrays are closed when their `Proxy` goes out of scope, so the text is complete after that.
+- `_dest` does not end with a 0. Use `_dest.size()`, also when passing it to `Reader::parse`.
+- Strings and keys are escaped for you. Text should be utf8.
+- `nan` and `inf` are written as `null`.
+- `Writer writer(true)` starts the text with a comment with the version of ok_json. Most other json parsers do not accept that.
+
+## Tests
+
+Each file in `tests` is a small program, with the command to build it at the top.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
