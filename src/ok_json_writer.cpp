@@ -12,34 +12,46 @@ namespace OkJsonWriter
 	//////////////////////////////////////////////
 	struct WriterHelper
 	{
-		static void add_comma_if_needed(Writer& w, Proxy* p)
+		// call before adding a value, adds comma and key
+		// p is the proxy to add to, or null to add to the innermost open container
+		// returns false (and adds nothing) if a value is not allowed here
+		static bool begin_value(Writer& w, const Proxy* p, const char* key)
 		{
+			bool ok;
 			if (w._stack.empty())
 			{
-				// never needed for root
-				return;
+				// only a container without key can be outermost, and not directly after another one
+				bool after_container = !w._dest.empty() && (w._dest.back() == '}' || w._dest.back() == ']');
+				ok = p == nullptr && key == nullptr && !after_container;
+			}
+			else
+			{
+				const auto& c = w._stack.back();
+				bool needs_key = c._type == e_object;
+				ok = (p == nullptr || p == c._proxy) && (key != nullptr) == needs_key;
 			}
 
-			auto& b = w._stack.back();
-
-			// if p == null, we are pushing to back
-			if (p != nullptr)
+			if (!ok)
 			{
-				if (b._proxy != p)
+				w._error = true;
+				return false;
+			}
+
+			if (!w._stack.empty())
+			{
+				auto& c = w._stack.back();
+				if (c._size != 0)
 				{
-					// not on top!
-					// error
-					return;
+					w._dest.push_back(','); // comma needed
 				}
+				++c._size;
 			}
 
-			if (b._size != 0)
+			if (key != nullptr)
 			{
-				w._dest.push_back(','); // comma needed
+				add_key(w, key);
 			}
-
-			// add here
-			++b._size;
+			return true;
 		}
 
 		static void add_string(Writer& w, const char* str)
@@ -137,65 +149,64 @@ namespace OkJsonWriter
 			w._dest.push_back(':');
 		}
 
-		static void push_to_stack(Writer& w, Proxy* p)
+		static void push_to_stack(Writer& w, Proxy* p, Type type)
 		{
-			w._dest.push_back( p->_type == e_object ? '{' : '[' );
-
-			Writer::Container c(p);
-			w._stack.push_back(c);
+			w._dest.push_back( type == e_object ? '{' : '[' );
+			w._stack.push_back(Writer::Container(p, type));
 		}
 
-		static void pop_stack(Writer& w, Proxy* p)
+		static void pop_stack(Writer& w, const Proxy* p)
 		{
-			if (w._stack.empty())
+			size_t i = w._stack.size();
+			while (i > 0 && w._stack[i - 1]._proxy != p)
+				--i;
+
+			if (i == 0)
 			{
-				// never needed for root
+				// this proxy was skipped, or is already closed
 				return;
 			}
 
-			auto& b = w._stack.back();
-			if (b._proxy != p)
+			if (i != w._stack.size())
 			{
-				// not on top!
-				// error
-				return;
+				// containers inside of this one are still open, close them too
+				w._error = true;
 			}
 
-			w._dest.push_back(p->_type == e_object ? '}' : ']');
-			w._stack.pop_back();
+			while (w._stack.size() >= i)
+			{
+				w._dest.push_back(w._stack.back()._type == e_object ? '}' : ']');
+				w._stack.pop_back();
+			}
 		}
-
-
 	};
 
 
 	//////////////////////////////////////////////
-	Writer::Writer()
+	Writer::Writer(bool add_comment)
 	{
-		// write a comment
-		WriterHelper::add_string(*this, "// ok_json 0.2\n");
+		if (add_comment)
+		{
+			WriterHelper::add_string(*this, "// ok_json 0.2\n");
+		}
 	}
 
 	//////////////////////////////////////////////
-	Writer::Container::Container(Proxy* p)
+	Writer::Container::Container(Proxy* p, Type type)
 		:_proxy(p)
+		,_type(type)
 		,_size(0)
 	{
 	}
 
 	//////////////////////////////////////////////
 	Proxy::Proxy(Writer& writer, Type type, const char* key)
-		:_type(type)
-		,_writer(writer)
+		:_writer(writer)
 	{
-		WriterHelper::add_comma_if_needed(writer, nullptr);
-
-		if (key != nullptr)
+		if (WriterHelper::begin_value(writer, nullptr, key))
 		{
-			WriterHelper::add_key(writer, key);
+			WriterHelper::push_to_stack(writer, this, type);
 		}
-
-		WriterHelper::push_to_stack(writer, this);
 	}
 
 	Proxy::~Proxy()
@@ -203,61 +214,49 @@ namespace OkJsonWriter
 		WriterHelper::pop_stack(_writer, this);
 	}
 
-	// fixme kvp common
-
-	void Proxy::add_common(const char* key)
+	bool Proxy::add(const std::string& value, const char* key)
 	{
-		WriterHelper::add_comma_if_needed(_writer, this);
+		if (!WriterHelper::begin_value(_writer, this, key))
+			return false;
 
-		// ensure type is object
-		if (key != nullptr)
-		{
-			if (_type != e_object)
-			{
-				puts("Proxy::add_kvp _type != e_object");
-				return;
-			}
-			WriterHelper::add_key(_writer, key);
-		}
-		else
-		{
-			if (_type != e_array)
-			{
-				puts("Proxy::add_kvp _type != e_array");
-				return;
-			}
-		}
-
-	}
-
-	void Proxy::add(const std::string& value, const char* key)
-	{
-		add_common(key);
 		WriterHelper::add_quoted(_writer, value.data(), value.size());
+		return true;
 	}
 
-	void Proxy::add(const char* value, const char* key)
+	bool Proxy::add(const char* value, const char* key)
 	{
-		add_common(key);
+		if (!WriterHelper::begin_value(_writer, this, key))
+			return false;
+
 		WriterHelper::add_quoted(_writer, value, strlen(value));
+		return true;
 	}
 
-	void Proxy::add(double value, const char* key)
+	bool Proxy::add(double value, const char* key)
 	{
-		add_common(key);
+		if (!WriterHelper::begin_value(_writer, this, key))
+			return false;
+
 		WriterHelper::add_number(_writer, value);
+		return true;
 	}
 
-	void Proxy::add(int value, const char* key)
+	bool Proxy::add(int value, const char* key)
 	{
-		add_common(key);
+		if (!WriterHelper::begin_value(_writer, this, key))
+			return false;
+
 		WriterHelper::add_int(_writer, value);
+		return true;
 	}
 
-	void Proxy::add(bool value, const char* key)
+	bool Proxy::add(bool value, const char* key)
 	{
-		add_common(key);
+		if (!WriterHelper::begin_value(_writer, this, key))
+			return false;
+
 		WriterHelper::add_string(_writer, value ? "true" : "false");
+		return true;
 	}
 
 
