@@ -28,7 +28,7 @@ int main()
 
 	OkJsonReader::Reader reader;
 	std::string error;
-	if (!reader.parse(text, -1, &error)) // -1 means that the text ends with a 0
+	if (!reader.parse(text, -1, &error)) // -1 means that the text is null-terminated
 	{
 		printf("%s\n", error.c_str()); // has line and column
 		return 1;
@@ -128,7 +128,7 @@ Output:
 ```
 
 - Objects and arrays are closed when their `Proxy` goes out of scope, so the text is complete after that.
-- `_dest` does not end with a 0. Use `_dest.size()`, also when passing it to `Reader::parse`.
+- `_dest` is not null-terminated. Use `_dest.size()`, also when passing it to `Reader::parse`.
 - Strings and keys are escaped for you. Text should be utf8.
 - `nan` and `inf` are written as `null`.
 
