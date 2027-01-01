@@ -70,6 +70,33 @@ static void test_strings()
 	check_equal(get_json(w), "{\"k\\\"1\":\"x\\\",\\\"admin\\\":\\\"1\",\"k\\\\2\":{}}");
 }
 
+static void test_null()
+{
+	const char* no_text = nullptr;
+	check_equal(write_value(no_text), "null");
+
+	Writer w;
+	{
+		Proxy o(w, e_object);
+		check(o.add(nullptr, "a"), "null in object");
+		check(o.add(no_text, "b"), "null string in object");
+		check(o.add("", "c"), "empty string is not null");
+		Proxy a(w, e_array, "d");
+		check(a.add(nullptr) && a.add(1) && a.add(nullptr), "null in array");
+	}
+	check_equal(get_json(w), "{\"a\":null,\"b\":null,\"c\":\"\",\"d\":[null,1,null]}");
+	check(!w.has_error(), "null is not an error");
+
+	// still needs a key in an object
+	Writer w2;
+	{
+		Proxy o(w2, e_object);
+		check(!o.add(nullptr), "null without key");
+	}
+	check_equal(get_json(w2), "{}");
+	check(w2.has_error(), "null without key sets error");
+}
+
 static void test_numbers()
 {
 	check_equal(write_value(0.0), "0");
@@ -211,6 +238,7 @@ int main()
 	test_wrong_key();
 	test_wrong_order();
 	test_strings();
+	test_null();
 	test_numbers();
 	test_locale();
 

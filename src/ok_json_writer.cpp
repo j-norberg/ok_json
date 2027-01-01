@@ -219,7 +219,10 @@ namespace OkJsonWriter
 		if (!WriterHelper::begin_value(_writer, this, key))
 			return false;
 
-		WriterHelper::add_quoted(_writer, value, strlen(value));
+		if (value == nullptr)
+			WriterHelper::add_string(_writer, "null");
+		else
+			WriterHelper::add_quoted(_writer, value, strlen(value));
 		return true;
 	}
 
