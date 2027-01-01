@@ -14,7 +14,13 @@ namespace OkJsonReader_Private
 
 	enum
 	{
-		k_power_table_size = 20
+		k_power_table_size = 20,
+
+		// objects and arrays are parsed recursively, limit the nesting to protect the stack
+		k_max_parse_depth = 512,
+
+		// larger exponents are clamped (far outside the range of a double already)
+		k_max_exponent = 100000
 	};
 
 	double k_power_table[k_power_table_size] = {
@@ -121,19 +127,22 @@ namespace OkJsonReader_Private
 
 		void skip_ws()
 		{
-			for (; _read._b < _read._e; ++_read._b)
+			while (_read._b < _read._e)
 			{
-				int v = *_read._b;
-				if (!is_ws(v))
+				char v = *_read._b;
+				if (is_ws(v))
 				{
-					if (v == '/')
-					{
-						skip_comment(); // skip until eol, and then keep going (not technically json spec. but very useful)
-					}
-					else
-					{
+					++_read._b;
+				}
+				else if (v == '/')
+				{
+					skip_comment(); // skip until eol, and then keep going (not technically json spec. but very useful)
+					if (_error)
 						break;
-					}
+				}
+				else
+				{
+					break;
 				}
 			}
 		}
@@ -236,6 +245,38 @@ namespace OkJsonReader_Private
 			return v;
 		}
 
+		// same as accept_digits but clamps, so that the result never overflows
+		int accept_exponent_digits()
+		{
+			int v = 0;
+
+			for (; _read._b < _read._e; ++_read._b)
+			{
+				char c = *_read._b;
+				if (c < '0' || c > '9')
+					break;
+
+				v = v * 10 + (c - '0');
+				if (v > k_max_exponent)
+					v = k_max_exponent;
+			}
+			return v;
+		}
+
+		// returns false (and sets error) if nested too deep
+		bool enter_container()
+		{
+			if (_parse_depth >= k_max_parse_depth)
+			{
+				_error = true;
+				line_and_col_to_string(_dest->_text, _read, _error_description, "nested too deep");
+				return false;
+			}
+
+			++_parse_depth;
+			return true;
+		}
+
 		Key parse_key()
 		{
 			// ensure "
@@ -266,7 +307,10 @@ namespace OkJsonReader_Private
 
 		Value parse_object()
 		{
-			++_parse_depth;
+			if (!enter_container())
+			{
+				return { e_null, -1, -1, 0 };
+			}
 
 			// fixme push to object-stack
 			ObjectStackElement o;
@@ -331,7 +375,10 @@ namespace OkJsonReader_Private
 		
 		Value parse_array()
 		{
-			++_parse_depth;
+			if (!enter_container())
+			{
+				return { e_null, -1, -1, 0 };
+			}
 
 			// fixme push to array-stack
 			ArrayStackElement a;
@@ -431,18 +478,12 @@ namespace OkJsonReader_Private
 			// skip past 't'
 			++_read._b;
 
-			if (
-				_read._b[0] != 'r' ||
-				_read._b[1] != 'u' ||
-				_read._b[2] != 'e'
-				)
+			if (!accept_literal("rue", 3))
 			{
 				_error = true;
 				line_and_col_to_string(_dest->_text, _read, _error_description, "invalid value, expecting \"true\"");
 				return { e_null, -1, -1, 0.0 };
 			}
-
-			_read._b += 3;
 
 			int true_end = (int)(_read._b - _dest->_text._b);
 			return { e_true, true_end - 4, true_end, 0 };
@@ -453,27 +494,39 @@ namespace OkJsonReader_Private
 			// skip past 'f'
 			++_read._b;
 
-			if (
-				_read._b[0] != 'a' ||
-				_read._b[1] != 'l' ||
-				_read._b[2] != 's' ||
-				_read._b[3] != 'e'
-				)
+			if (!accept_literal("alse", 4))
 			{
 				_error = true;
 				line_and_col_to_string(_dest->_text, _read, _error_description, "invalid value, expecting \"false\"");
 				return { e_null, -1, -1, 0 };
 			}
 
-			_read._b += 4;
-
 			int false_end = (int)(_read._b - _dest->_text._b);
 			return { e_false, false_end - 5, false_end, 0 };
 		}
 
+		// accept all of the characters or none of them
+		bool accept_literal(const char* literal, int length)
+		{
+			if (_read._e - _read._b < length)
+				return false;
+
+			for (int i = 0; i < length; ++i)
+			{
+				if (_read._b[i] != literal[i])
+					return false;
+			}
+
+			_read._b += length;
+			return true;
+		}
+
 		inline bool accept(char v1, char v2)
 		{
-			int v = *_read._b;
+			if (_read._b >= _read._e)
+				return false;
+
+			char v = *_read._b;
 			bool r = (v == v1) || (v == v2);
 			if (r)
 			{
@@ -484,7 +537,7 @@ namespace OkJsonReader_Private
 
 		inline bool accept(char v)
 		{
-			bool r = *_read._b == v;
+			bool r = _read._b < _read._e && *_read._b == v;
 			if (r)
 			{
 				++_read._b;
@@ -531,8 +584,8 @@ namespace OkJsonReader_Private
 				(void)dummy; // unused
 
 				// digits again
-				int64_t exponent = accept_digits();
-				if (exponent != 0.0)
+				int exponent = accept_exponent_digits();
+				if (exponent != 0)
 				{
 					double mul;
 					if (exponent < k_power_table_size)
@@ -550,7 +603,7 @@ namespace OkJsonReader_Private
 						number_type = e_number;
 						v /= mul;
 					}
-					else
+					else if (v != 0.0) // mul can be inf, and 0 * inf is nan
 					{
 						v *= mul;
 					}
@@ -571,18 +624,12 @@ namespace OkJsonReader_Private
 			// skip past 'n'
 			++_read._b;
 
-			if (
-				_read._b[0] != 'u' ||
-				_read._b[1] != 'l' ||
-				_read._b[2] != 'l'
-				)
+			if (!accept_literal("ull", 3))
 			{
 				_error = true;
 				line_and_col_to_string(_dest->_text, _read, _error_description, "invalid value, expecting \"null\"");
 				return { e_null, -1, -1, 0.0 };
 			}
-
-			_read._b += 3;
 
 			int null_end = (int)(_read._b - _dest->_text._b);
 			return { e_null, null_end - 4, null_end, 0 };
@@ -592,8 +639,8 @@ namespace OkJsonReader_Private
 		{
 			skip_ws();
 
-			// find non-ws
-			switch (*_read._b)
+			// find non-ws (0 is not a valid value, so end of text ends up as an error below)
+			switch (_read._b < _read._e ? *_read._b : 0)
 			{
 			case '{': return parse_object();
 			case '[': return parse_array();
