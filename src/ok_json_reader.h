@@ -154,6 +154,7 @@ namespace OkJsonReader
 	// parser
 	struct Reader
 	{
+		// can be called again, this makes proxy-objects from the previous text invalid
 		bool parse(const char* text, int text_length = -1, std::string* put_error_here = nullptr);
 
 		// warning, the proxy-objects will point to the submitted text above

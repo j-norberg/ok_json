@@ -83,7 +83,7 @@ if (value.try_get(span))
 ### Good to know
 
 - **Lifetime:** the source text and the `Reader` have to stay alive (and not be moved) for as long as you use a `Proxy` or `TextSpan`.
-- **Use a new `Reader` for each text.** Parsing again with the same one keeps the old data in memory.
+- **Reuse:** you can parse again with the same `Reader`, which reuses its memory. Do not use any `Proxy` from the previous text after that.
 - **Out of range:** `get_child` gives a null value and `get_key` gives an empty span (with `_b == nullptr`) if the index is out of range.
 - **Keys** are compared as they are in the source text, including escape codes. If a key occurs more than once, the first one is used.
 - **Numbers** are stored as `double`, so integers above 2^53 are not exact.

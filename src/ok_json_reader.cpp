@@ -1169,6 +1169,10 @@ namespace OkJsonReader
 				++text_length;
 		}
 
+		// remove the previous result, but keep the memory
+		_parsed._array_values.clear();
+		_parsed._object_kvps.clear();
+
 		Parser parser;
 		parser.parse({text, text + text_length}, &_parsed);
 
