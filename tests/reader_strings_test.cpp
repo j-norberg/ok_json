@@ -1,5 +1,5 @@
 // Regression tests for escaped strings and truncated documents:
-//   g++ -std=c++17 -g -fsanitize=address,undefined -Isrc src/ok_json_reader.cpp tests/reader_strings_test.cpp -o reader_strings_test
+//   g++ -std=c++11 -g -fsanitize=address,undefined -Isrc src/ok_json_reader.cpp tests/reader_strings_test.cpp -o reader_strings_test
 //   ./reader_strings_test
 
 #include "ok_json_reader.h"

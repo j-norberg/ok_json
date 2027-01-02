@@ -1,5 +1,5 @@
 // Tests that nested objects and arrays keep their own children:
-//   g++ -std=c++17 -g -fsanitize=address,undefined -Isrc src/ok_json_reader.cpp tests/reader_nesting_test.cpp -o reader_nesting_test
+//   g++ -std=c++11 -g -fsanitize=address,undefined -Isrc src/ok_json_reader.cpp tests/reader_nesting_test.cpp -o reader_nesting_test
 //   ./reader_nesting_test
 
 #include "ok_json_reader.h"

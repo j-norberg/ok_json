@@ -53,6 +53,11 @@ namespace OkJsonWriter
 		Proxy(Writer& writer, Type type, const char* key = nullptr);
 		~Proxy();
 
+		// can be moved (for example returned from a function), nothing can be added to the old one after that
+		Proxy(Proxy&& other) noexcept;
+		Proxy(const Proxy&) = delete;
+		Proxy& operator=(const Proxy&) = delete;
+
 		// Add scalar, returns false if it was skipped
 		bool add( const std::string&	value, const char* key = nullptr);
 		bool add( const char*			value, const char* key = nullptr); // nullptr is written as null

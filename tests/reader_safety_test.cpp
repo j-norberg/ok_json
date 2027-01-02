@@ -1,5 +1,5 @@
 // Regression tests for memory-safety in the reader, best run with sanitizers:
-//   g++ -std=c++17 -g -fsanitize=address,undefined -Isrc src/ok_json_reader.cpp tests/reader_safety_test.cpp -o reader_safety_test
+//   g++ -std=c++11 -g -fsanitize=address,undefined -Isrc src/ok_json_reader.cpp tests/reader_safety_test.cpp -o reader_safety_test
 //   ./reader_safety_test
 
 #include "ok_json_reader.h"
