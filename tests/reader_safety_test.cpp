@@ -69,6 +69,48 @@ static void test_end_of_text()
 	check(!reader.parse("true", 2), "length is respected");
 }
 
+// strings are read 16 characters at a time on some processors, so try all positions in and around that
+static void test_long_strings()
+{
+	for (int length = 0; length < 50; ++length)
+	{
+		std::string plain(length, 'a');
+		check(parse_exact("\"" + plain + "\""), "long string");
+		check(!parse_exact("\"" + plain), "long string without end");
+
+		for (int position = 0; position < length; ++position)
+		{
+			for (int c = 0; c < 256; ++c)
+			{
+				std::string text = "\"" + plain + "\"";
+				text[1 + position] = (char)c;
+				std::vector<char> exact(text.begin(), text.end());
+
+				Reader reader;
+				bool ok = reader.parse(exact.data(), (int)exact.size());
+				ParseError error = reader.get_error();
+				if (c < 0x20)
+					check(!ok && error._code == Error::control_character_in_string && error._offset == 1 + position, "control character in long string");
+				else if (c == '\"')
+					check(!ok && error._offset == 2 + position, "quote in long string"); // ends here
+				else if (c == '\\')
+					check(!ok && error._offset == (position + 1 < length ? 2 : 3) + position, "backslash in long string"); // \a is an error, and \" does not end the string
+				else
+					check(ok && reader.get_root().size() == length, "other character in long string");
+			}
+
+			std::string escaped = plain;
+			escaped.replace(position, 1, "\\n");
+			std::string expected = plain;
+			expected[position] = '\n';
+			std::string text = "\"" + escaped + "\"";
+			Reader reader;
+			std::string v;
+			check(reader.parse(text.c_str()) && reader.get_root().has_escapes() && reader.get_root().try_get(v) && v == expected, "escape code in long string");
+		}
+	}
+}
+
 static void test_comments()
 {
 	check(parse_exact("1//"), "empty comment at end of text");
@@ -106,6 +148,7 @@ int main()
 {
 	test_exponents();
 	test_end_of_text();
+	test_long_strings();
 	test_comments();
 	test_depth();
 
