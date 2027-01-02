@@ -1,3 +1,4 @@
+// ok_json 0.3.0, https://github.com/j-norberg/ok_json
 #include "ok_json_writer.h"
 
 #include <cmath>
