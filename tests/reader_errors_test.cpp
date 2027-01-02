@@ -37,6 +37,10 @@ int main()
 	check_error("[1 /x\n]", "line: 1, col: 5 desc: comment starts with //");
 	check_error(std::string(513, '[') + std::string(513, ']'), "line: 1, col: 513 desc: nested too deep");
 
+	// only space, tab, new line and carriage return can be used between values
+	check_error("[\f1]", "line: 1, col: 2 desc: expecting value");
+	check_error("[1\v]", "line: 1, col: 3 desc: need \",\" between values");
+
 	// incomplete numbers
 	check_error("-", "line: 1, col: 2 desc: number needs a digit after -");
 	check_error("-a", "line: 1, col: 2 desc: number needs a digit after -");
