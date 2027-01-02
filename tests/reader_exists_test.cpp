@@ -23,6 +23,22 @@ static void check(bool ok, const char* what)
 static void check_proxy(const Proxy& p, bool exists, bool is_null, const char* what)
 {
 	check(p.exists() == exists && p.is_null() == is_null, what);
+	check((p.get_type() == e_missing) == !exists && (p.get_type() == e_null) == is_null, what);
+
+	// nothing can be read from a missing value
+	if (!exists)
+	{
+		TextSpan span;
+		std::string text;
+		double number;
+		bool boolean;
+		check(!p.try_get(span) && !p.try_get(text) && !p.try_get(number) && !p.try_get(boolean) && !p.try_get_number_text(span), what);
+		check(p.size() == 0 && p.get_key(0)._b == nullptr, what);
+
+		// this should be a description, and not point into the text
+		TextSpan raw = p.debug_get_as_raw_string();
+		check(std::string(raw._b, raw._e) == "missing value can not be viewed as string", what);
+	}
 }
 
 int main()

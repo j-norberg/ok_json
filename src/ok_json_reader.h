@@ -18,7 +18,8 @@ namespace OkJsonReader
 		e_string,
 		e_true,
 		e_false,
-		e_null
+		e_null,
+		e_missing	// no such key or index, or the text could not be parsed
 	};
 
 	struct Value
@@ -32,7 +33,7 @@ namespace OkJsonReader
 		uint32_t _has_fraction : 1; // only for numbers
 		uint32_t _has_exponent : 1; // only for numbers
 
-		Value(Type t = e_null, int32_t b = -1, int32_t e = -1, bool has_escapes = false, bool has_fraction = false, bool has_exponent = false)
+		Value(Type t = e_missing, int32_t b = -1, int32_t e = -1, bool has_escapes = false, bool has_fraction = false, bool has_exponent = false)
 			:_b(b)
 			,_e(e)
 			,_t(t)
@@ -122,11 +123,11 @@ namespace OkJsonReader
 	// "proxy" objects, used on "parsed" data
 	struct Proxy
 	{
-		Type get_type() const; // e_null if the value does not exist
+		Type get_type() const;
 		Type debug_get_type() const { return get_type(); } // old name
 		TextSpan debug_get_as_raw_string() const; // available for all types (not objects or arrays) "raw" means that escape codes are still in here
 
-		// false if there was no such key or index in get_child, or if the text could not be parsed
+		// false if the type is e_missing
 		bool exists() const;
 
 		// true for null in the text, false if the value does not exist
