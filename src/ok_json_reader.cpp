@@ -53,6 +53,17 @@ namespace OkJsonReader_Private
 	10000000000000000000.0,
 	};
 
+	// 1 for control characters, " and backslash (a table is faster than comparing)
+	const bool k_special_in_string[256] = {
+	1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,
+	1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,
+	0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0, // "
+	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+	0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0, // backslash
+	// the rest is 0
+	};
+
 	bool calculate_line_col(TextSpan full_text, TextSpan read, int& line, int& col)
 	{
 		const char* s = read._b;
@@ -391,26 +402,85 @@ namespace OkJsonReader_Private
 			}
 		}
 
+		static bool is_hex_digit(char c)
+		{
+			return is_digit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+		}
+
+		// characters that need more than just being skipped in a string
+		static bool is_special_in_string(char c)
+		{
+			return k_special_in_string[(unsigned char)c];
+		}
+
+		// call at a special character, skips a whole escape code
+		// returns false at the end of the string, or (and sets error) if it is not allowed in a string
+		bool skip_special()
+		{
+			if (_read._b == _read._e || *_read._b == '\"')
+				return false;
+
+			if (*_read._b != '\\')
+			{
+				set_error("control characters (like new line and tab) need escape codes in strings");
+				return false;
+			}
+
+			++_read._b;
+			if (_read._b == _read._e)
+				return false;
+
+			switch (*_read._b)
+			{
+			case '\"':
+			case '\\':
+			case '/':
+			case 'b':
+			case 'f':
+			case 'n':
+			case 'r':
+			case 't':
+				++_read._b;
+				return true;
+
+			case 'u':
+				++_read._b;
+				for (int i = 0; i < 4 && _read._b < _read._e; ++i, ++_read._b)
+				{
+					if (!is_hex_digit(*_read._b))
+					{
+						set_error("escape code \\u needs 4 hex digits");
+						return false;
+					}
+				}
+				return true;
+			}
+
+			set_error("invalid escape code");
+			return false;
+		}
+
 		// loop until "
 		// returns true if there are escape codes
 		bool skip_string()
 		{
 			bool has_escapes = false;
-			for (; _read._b < _read._e; ++_read._b)
+			for (;;)
 			{
-				char v = *_read._b;
-				if (v == '\"')
-					break;
+				// most characters end up here, so keep this simple
+				const char* b = _read._b;
+				while (b < _read._e && !is_special_in_string(*b))
+					++b;
+				_read._b = b;
 
-				// skip the escaped character too, it could be a " or a backslash
-				if (v == '\\')
-				{
-					has_escapes = true;
-					if (_read._b + 1 < _read._e)
-						++_read._b;
-				}
+				if (b < _read._e && *b == '\"')
+					return has_escapes;
+
+				if (!skip_special())
+					return has_escapes;
+
+				has_escapes = true;
 			}
-			return has_escapes;
 		}
 
 		// same as skip_string but also calculate hash
@@ -418,25 +488,22 @@ namespace OkJsonReader_Private
 		uint32_t skip_key()
 		{
 			uint32_t h = k_fnv1a_offset_basis;
-
-			for (; _read._b < _read._e; ++_read._b)
+			for (;;)
 			{
-				char v = *_read._b;
-				if (v == '\"')
-					break;
+				const char* b = _read._b;
+				for (; b < _read._e && !is_special_in_string(*b); ++b)
+					h = fnv1a(h, *b);
+				_read._b = b;
 
-				h = fnv1a(h, v);
+				if (b < _read._e && *b == '\"')
+					return h;
 
-				// include the escaped character too, it could be a " or a backslash
-				if (v == '\\' && _read._b + 1 < _read._e)
-				{
-					++_read._b;
-					v = *_read._b;
-					h = fnv1a(h, v);
-				}
+				if (!skip_special())
+					return h;
+
+				for (; b < _read._b; ++b)
+					h = fnv1a(h, *b);
 			}
-
-			return h;
 		}
 
 		static bool is_digit(char c)
@@ -497,7 +564,7 @@ namespace OkJsonReader_Private
 
 			// loop until "
 			uint32_t key_hash = skip_key();
-			if (!accept('\"'))
+			if (_error || !accept('\"'))
 			{
 				set_error("key needs to end with \"");
 				return { -1, -1, 0 };
@@ -660,7 +727,7 @@ namespace OkJsonReader_Private
 
 			// loop until "
 			bool has_escapes = skip_string();
-			if (!accept('\"'))
+			if (_error || !accept('\"'))
 			{
 				set_error("string needs to end with \"");
 				return Value();
