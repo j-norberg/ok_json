@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Faster
+
+- Strings are read 16 characters at a time on 64-bit ARM processors, like Apple silicon.
+
 ## 0.3.0 - 2027-01-02
 
 The first release. Text written by earlier versions started with `// ok_json 0.2`, so changes are compared to that.
