@@ -139,7 +139,7 @@ Output:
 
 ## Tests
 
-Each file in `tests` is a small program, with the command to build it at the top. GitHub Actions runs them for every pull request, with GCC, Clang and MSVC.
+Each file in `tests` is a small program, with the command to build it at the top. GitHub Actions runs them for every pull request, with GCC, Clang and MSVC. It also runs [JSONTestSuite](https://github.com/nst/JSONTestSuite), where the only invalid files that are accepted have comments or trailing commas.
 
 ## License
 

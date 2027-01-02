@@ -28,12 +28,32 @@ jobs:
             "$CXX" -std=c++17 -Wall -Wextra -g -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc src/*.cpp "$test" -o run_test
             ./run_test
           done
+      - name: Get JSONTestSuite
+        uses: actions/checkout@v7
+        with:
+          repository: nst/JSONTestSuite
+          ref: 1ef36fa01286573e846ac449e8683f8833c5b26a
+          path: JSONTestSuite
+          sparse-checkout: test_parsing
+      - name: Run JSONTestSuite
+        env:
+          CXX: ${{ matrix.compiler }}
+        run: |
+          "$CXX" -std=c++17 -Wall -Wextra -g -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc src/ok_json_reader.cpp tests/json_test_suite.cpp -o run_test
+          ./run_test JSONTestSuite/test_parsing
 
   windows:
     runs-on: windows-latest
     name: msvc
     steps:
       - uses: actions/checkout@v7
+      - name: Get JSONTestSuite
+        uses: actions/checkout@v7
+        with:
+          repository: nst/JSONTestSuite
+          ref: 1ef36fa01286573e846ac449e8683f8833c5b26a
+          path: JSONTestSuite
+          sparse-checkout: test_parsing
       - name: Build and run tests
         shell: cmd
         run: |
@@ -43,3 +63,5 @@ jobs:
             cl /nologo /std:c++17 /EHsc /W3 /Isrc src\*.cpp %%t /Fe:run_test.exe || exit /b 1
             run_test.exe || exit /b 1
           )
+          cl /nologo /std:c++17 /EHsc /W3 /Isrc src\ok_json_reader.cpp tests\json_test_suite.cpp /Fe:run_test.exe || exit /b 1
+          run_test.exe JSONTestSuite\test_parsing || exit /b 1

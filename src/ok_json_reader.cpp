@@ -115,7 +115,6 @@ namespace OkJsonReader_Private
 		case '\t':
 		case '\n':
 		case '\r':
-		case '\f':
 			return true;
 		}
 		return false;
