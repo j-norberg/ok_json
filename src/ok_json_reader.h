@@ -1,3 +1,4 @@
+// ok_json 0.3.0, https://github.com/j-norberg/ok_json
 #ifndef OK_JSON_READER_H
 #define OK_JSON_READER_H
 
