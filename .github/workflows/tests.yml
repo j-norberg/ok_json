@@ -16,18 +16,23 @@ jobs:
       fail-fast: false
       matrix:
         compiler: [g++, clang++]
-    name: ${{ matrix.compiler }}
+        standard: [c++11, c++17]
+    name: ${{ matrix.compiler }} ${{ matrix.standard }}
     steps:
       - uses: actions/checkout@v7
       - name: Build and run tests
         env:
           CXX: ${{ matrix.compiler }}
+          STANDARD: ${{ matrix.standard }}
         run: |
           for test in tests/*_test.cpp; do
             echo "$test"
-            "$CXX" -std=c++17 -Wall -Wextra -g -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc src/*.cpp "$test" -o run_test
+            "$CXX" "-std=$STANDARD" -pedantic-errors -Wall -Wextra -g -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc src/*.cpp "$test" -o run_test
             ./run_test
           done
+          echo "moving a Proxy, without help from the compiler"
+          "$CXX" "-std=$STANDARD" -fno-elide-constructors -g -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc src/ok_json_writer.cpp tests/writer_test.cpp -o run_test
+          ./run_test
       - name: Get JSONTestSuite
         uses: actions/checkout@v7
         with:
@@ -35,7 +40,7 @@ jobs:
           ref: 1ef36fa01286573e846ac449e8683f8833c5b26a
           path: JSONTestSuite
           sparse-checkout: test_parsing
-      - name: Run JSONTestSuite
+      - name: Run JSONTestSuite (needs C++17 to list the files)
         env:
           CXX: ${{ matrix.compiler }}
         run: |
@@ -58,9 +63,9 @@ jobs:
         shell: cmd
         run: |
           for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
-          for %%t in (tests\*_test.cpp) do (
-            echo %%t
-            cl /nologo /std:c++17 /EHsc /W3 /Isrc src\*.cpp %%t /Fe:run_test.exe || exit /b 1
+          for %%s in (c++14 c++17) do for %%t in (tests\*_test.cpp) do (
+            echo %%s %%t
+            cl /nologo /std:%%s /EHsc /W3 /Isrc src\*.cpp %%t /Fe:run_test.exe || exit /b 1
             run_test.exe || exit /b 1
           )
           cl /nologo /std:c++17 /EHsc /W3 /Isrc src\ok_json_reader.cpp tests\json_test_suite.cpp /Fe:run_test.exe || exit /b 1

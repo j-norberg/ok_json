@@ -8,7 +8,7 @@ A json parser (reader writer) with the goal of minimizing allocations.
 
 ## Getting started
 
-Add the files in `src` to your project. The reader and the writer are independent, so you can use only one of them. Tested with GCC and Clang, using C++17.
+Add the files in `src` to your project. The reader and the writer are independent, so you can use only one of them. Needs C++11 or later. Tested with GCC, Clang and MSVC.
 
 ## Reading
 
@@ -147,6 +147,7 @@ Output:
 ```
 
 - Objects and arrays are closed when their `Proxy` goes out of scope, so the text is complete after that.
+- A `Proxy` can be returned from a function, but not copied. Pass it by reference to other functions.
 - `_dest` is not null-terminated. Use `_dest.size()`, also when passing it to `Reader::parse`.
 - Strings and keys are escaped for you. Text should be utf8.
 - All integer types are written exactly, also 64-bit. Many json parsers read numbers as `double`, which is not exact above 2^53. Consider writing large ids as strings.

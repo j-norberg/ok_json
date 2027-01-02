@@ -1,5 +1,5 @@
 // Tests for long and large numbers in the reader:
-//   g++ -std=c++17 -g -fsanitize=address,undefined -Isrc src/ok_json_reader.cpp src/ok_json_writer.cpp tests/reader_numbers_test.cpp -o reader_numbers_test
+//   g++ -std=c++11 -g -fsanitize=address,undefined -Isrc src/ok_json_reader.cpp src/ok_json_writer.cpp tests/reader_numbers_test.cpp -o reader_numbers_test
 //   ./reader_numbers_test
 
 #include "ok_json_reader.h"

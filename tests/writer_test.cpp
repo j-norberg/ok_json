@@ -1,5 +1,5 @@
 // Regression tests for the writer:
-//   g++ -std=c++17 -g -fsanitize=address,undefined -Isrc src/ok_json_writer.cpp tests/writer_test.cpp -o writer_test
+//   g++ -std=c++11 -g -fsanitize=address,undefined -Isrc src/ok_json_writer.cpp tests/writer_test.cpp -o writer_test
 //   ./writer_test
 
 #include "ok_json_writer.h"
@@ -11,6 +11,8 @@
 #include <cstdlib>
 #include <limits>
 #include <string>
+#include <type_traits>
+#include <utility>
 
 using namespace OkJsonWriter;
 
@@ -268,8 +270,74 @@ static void test_wrong_order()
 	check(w3.has_error(), "second outermost sets error");
 }
 
+static Proxy make_array(Writer& w, const char* key = nullptr)
+{
+	return Proxy(w, e_array, key);
+}
+
+static Proxy make_array_with_value(Writer& w)
+{
+	Proxy a(w, e_array);
+	a.add(0);
+	return a;
+}
+
+// also try this with -fno-elide-constructors, otherwise the compiler can avoid most of the moves
+static void test_move()
+{
+	static_assert(!std::is_copy_constructible<Proxy>::value && !std::is_copy_assignable<Proxy>::value, "a copy would not be able to add anything");
+
+	Writer w;
+	{
+		Proxy a = make_array(w);
+		check(a.add(1), "add after return");
+	}
+	check_equal(get_json(w), "[1]");
+
+	Writer w2;
+	{
+		Proxy a = make_array_with_value(w2);
+		check(a.add(1), "add before and after return");
+	}
+	check_equal(get_json(w2), "[0,1]");
+
+	Writer w3;
+	{
+		Proxy a = make_array(w3);
+	}
+	check_equal(get_json(w3), "[]");
+
+	Writer w4;
+	{
+		Proxy o(w4, e_object);
+		{
+			Proxy a = make_array(w4, "a");
+			check(a.add(1), "add to nested after return");
+		}
+		check(o.add(2, "b"), "add to outer after nested");
+
+		// moving the outer one while an inner one is open
+		Proxy inner(w4, e_array, "c");
+		Proxy moved = std::move(o);
+		check(inner.add(3), "add to inner after outer is moved");
+	}
+	check_equal(get_json(w4), "{\"a\":[1],\"b\":2,\"c\":[3]}");
+	check(!w.has_error() && !w2.has_error() && !w3.has_error(), "move is not an error");
+
+	Writer w5;
+	{
+		Proxy a(w5, e_array);
+		Proxy b = std::move(a);
+		check(!a.add(1), "add to the old one");
+		check(b.add(2), "add to the new one");
+	}
+	check_equal(get_json(w5), "[2]");
+	check(w5.has_error(), "add to the old one sets error");
+}
+
 int main()
 {
+	test_move();
 	test_correct_use();
 	test_wrong_key();
 	test_wrong_order();

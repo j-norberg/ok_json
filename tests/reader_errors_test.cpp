@@ -1,5 +1,5 @@
 // Tests for the error descriptions from the reader:
-//   g++ -std=c++17 -g -fsanitize=address,undefined -Isrc src/ok_json_reader.cpp tests/reader_errors_test.cpp -o reader_errors_test
+//   g++ -std=c++11 -g -fsanitize=address,undefined -Isrc src/ok_json_reader.cpp tests/reader_errors_test.cpp -o reader_errors_test
 //   ./reader_errors_test
 
 #include "ok_json_reader.h"

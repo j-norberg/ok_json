@@ -149,6 +149,16 @@ namespace OkJsonWriter
 			w._stack.push_back({ p, type, 0 });
 		}
 
+		// the container now belongs to another proxy (if it is still open)
+		static void move_container(Writer& w, const Proxy* from, Proxy* to)
+		{
+			for (auto& c : w._stack)
+			{
+				if (c._proxy == from)
+					c._proxy = to;
+			}
+		}
+
 		static void pop_stack(Writer& w, const Proxy* p)
 		{
 			size_t i = w._stack.size();
@@ -183,6 +193,12 @@ namespace OkJsonWriter
 		{
 			WriterHelper::push_to_stack(writer, this, type);
 		}
+	}
+
+	Proxy::Proxy(Proxy&& other) noexcept
+		:_writer(other._writer)
+	{
+		WriterHelper::move_container(_writer, &other, this);
 	}
 
 	Proxy::~Proxy()

@@ -1,5 +1,5 @@
 // Tests the difference between a missing value and null:
-//   g++ -std=c++17 -g -fsanitize=address,undefined -Isrc src/ok_json_reader.cpp tests/reader_exists_test.cpp -o reader_exists_test
+//   g++ -std=c++11 -g -fsanitize=address,undefined -Isrc src/ok_json_reader.cpp tests/reader_exists_test.cpp -o reader_exists_test
 //   ./reader_exists_test
 
 #include "ok_json_reader.h"

@@ -1,5 +1,5 @@
 // Tests for escape codes in the reader, and that strings survive writer -> reader:
-//   g++ -std=c++17 -g -fsanitize=address,undefined -Isrc src/ok_json_reader.cpp src/ok_json_writer.cpp tests/reader_unescape_test.cpp -o reader_unescape_test
+//   g++ -std=c++11 -g -fsanitize=address,undefined -Isrc src/ok_json_reader.cpp src/ok_json_writer.cpp tests/reader_unescape_test.cpp -o reader_unescape_test
 //   ./reader_unescape_test
 
 #include "ok_json_reader.h"
