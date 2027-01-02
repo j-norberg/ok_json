@@ -1,7 +1,9 @@
 #include "ok_json_reader.h"
 
+#include <cfloat>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <limits>
 #include <vector>
 #include <string>
@@ -21,7 +23,7 @@ namespace OkJsonReader_Private
 
 	enum
 	{
-		k_power_table_size = 20,
+		k_power_table_size = 23,
 
 		// objects and arrays are parsed recursively, limit the nesting to protect the stack
 		k_max_parse_depth = 512
@@ -30,7 +32,8 @@ namespace OkJsonReader_Private
 	// larger exponents are clamped (more than the number of digits that fit in a text)
 	const int64_t k_max_exponent = 10000000000;
 
-	double k_power_table[k_power_table_size] = {
+	// all of these are exact as double, larger ones are not
+	const double k_power_table[k_power_table_size] = {
 	1.0,
 	10.0,
 	100.0,
@@ -51,6 +54,9 @@ namespace OkJsonReader_Private
 	100000000000000000.0,
 	1000000000000000000.0,
 	10000000000000000000.0,
+	1e20,
+	1e21,
+	1e22,
 	};
 
 	bool calculate_line_col(TextSpan full_text, TextSpan read, int& line, int& col)
@@ -151,32 +157,6 @@ namespace OkJsonReader_Private
 		array_values = (size_t)std::fmin(guess_values, text_length / 2);
 	}
 
-	// reads digits and returns how many there are
-	// v is exact for up to 18 digits, longer numbers are: v * 10^dropped_digits
-	static int64_t read_digits(const char*& b, const char* e, int64_t& v, int64_t& dropped_digits)
-	{
-		const int64_t k_max = std::numeric_limits<int64_t>::max();
-		const char* start = b;
-		v = 0;
-		dropped_digits = 0;
-
-		// this many digits always fit
-		const int k_safe_digits = 18;
-		const char* safe_end = e - b > k_safe_digits ? b + k_safe_digits : e;
-		for (; b < safe_end && *b >= '0' && *b <= '9'; ++b)
-			v = v * 10 + (*b - '0');
-
-		for (; b < e && *b >= '0' && *b <= '9'; ++b)
-		{
-			int digit = *b - '0';
-			if (dropped_digits == 0 && v <= (k_max - digit) / 10)
-				v = v * 10 + digit;
-			else
-				++dropped_digits;
-		}
-		return b - start;
-	}
-
 	// reads everything after the e, clamps so that the result never overflows
 	static int64_t read_exponent(const char* b, const char* e)
 	{
@@ -196,6 +176,64 @@ namespace OkJsonReader_Private
 
 	// these only work on text that is already checked by the parser
 
+	// for numbers that need more than a double to calculate, always gives the nearest double
+	// text starts with the first digit that is not 0, exponent and in_fraction are for what comes before it
+	static double text_to_double_slow(TextSpan text, int64_t exponent, bool in_fraction)
+	{
+		// more digits than this can not change the result, except that it matters if they are all 0 or not
+		const int k_max_digits = 768;
+		char buf[k_max_digits + 32];
+		int length = 0;
+
+		bool has_more = false;
+		const char* b = text._b;
+		for (; b < text._e && *b != 'e' && *b != 'E'; ++b)
+		{
+			if (*b == '.')
+			{
+				in_fraction = true;
+				continue;
+			}
+
+			if (length < k_max_digits)
+			{
+				buf[length++] = *b;
+				exponent -= in_fraction;
+			}
+			else
+			{
+				has_more |= *b != '0';
+				exponent += !in_fraction;
+			}
+		}
+
+		if (has_more)
+		{
+			buf[length++] = '1';
+			--exponent;
+		}
+
+		if (b < text._e)
+			exponent += read_exponent(b + 1, text._e);
+
+		// far outside the range of a double, also with this many digits
+		const int k_limit = 9999;
+		if (exponent > k_limit)
+			exponent = k_limit;
+		if (exponent < -k_limit)
+			exponent = -k_limit;
+
+		// there is no decimal point here, since strtod expects the one from the current locale
+		buf[length++] = 'e';
+		buf[length++] = exponent < 0 ? '-' : '+';
+		int size = (int)(exponent < 0 ? -exponent : exponent);
+		for (int unit = 1000; unit > 0; unit /= 10) // k_limit has 4 digits
+			buf[length++] = (char)('0' + size / unit % 10);
+		buf[length] = 0;
+		return strtod(buf, nullptr);
+	}
+
+	// always gives the nearest double
 	static double text_to_double(TextSpan text)
 	{
 		const char* b = text._b;
@@ -203,42 +241,50 @@ namespace OkJsonReader_Private
 		if (negative)
 			++b;
 
-		int64_t whole;
-		int64_t dropped_digits;
-		read_digits(b, text._e, whole, dropped_digits);
-		double v = (double)whole;
-
-		if (b < text._e && *b == '.')
+		// digits before the first one that is not 0
+		int64_t exponent = 0;
+		bool in_fraction = false;
+		for (; b < text._e && (*b == '0' || *b == '.'); ++b)
 		{
-			double weight = 1;
-			double fraction = 0;
-			for (++b; b < text._e && *b >= '0' && *b <= '9'; ++b)
-			{
-				// ignore digits that are too small to matter, before weight becomes inf
-				if (weight < 1e300)
-				{
-					weight *= 10;
-					fraction = fraction * 10 + (*b - '0');
-				}
-			}
-
-			if (dropped_digits == 0) // otherwise the fraction is too small to matter
-				v += fraction / weight;
+			if (*b == '.')
+				in_fraction = true;
+			else
+				exponent -= in_fraction;
 		}
 
-		// scale once, a long number with a negative exponent could overflow in between otherwise
-		int64_t exponent = dropped_digits;
-		if (b < text._e)
-			exponent += read_exponent(b + 1, text._e);
-
-		if (exponent != 0 && v != 0.0) // the power can be inf, and 0 * inf is nan
+		// the number is: digits * 10^exponent
+		const char* first = b;
+		int64_t first_exponent = exponent;
+		bool first_in_fraction = in_fraction;
+		uint64_t digits = 0;
+		int count = 0;
+		const int k_safe_digits = 19; // this many always fit
+		for (; b < text._e && *b != 'e' && *b != 'E' && count <= k_safe_digits; ++b)
 		{
-			int64_t size = exponent < 0 ? -exponent : exponent;
-			double mul = size < k_power_table_size ? k_power_table[size] : pow(10.0, (double)size);
-			if (exponent < 0)
-				v /= mul;
+			if (*b == '.')
+			{
+				in_fraction = true;
+				continue;
+			}
+
+			++count;
+			if (count <= k_safe_digits)
+				digits = digits * 10 + (*b - '0');
+			exponent -= in_fraction;
+		}
+
+		double v = 0;
+		if (count != 0)
+		{
+			bool fits = count <= k_safe_digits && digits <= ((uint64_t)1 << 53);
+			if (fits && b < text._e)
+				exponent += read_exponent(b + 1, text._e);
+
+			// both parts are exact, so there is only one rounding (if the compiler does not use more precision than double)
+			if (fits && FLT_EVAL_METHOD == 0 && exponent > -k_power_table_size && exponent < k_power_table_size)
+				v = exponent < 0 ? (double)digits / k_power_table[-exponent] : (double)digits * k_power_table[exponent];
 			else
-				v *= mul;
+				v = text_to_double_slow({ first, text._e }, first_exponent, first_in_fraction);
 		}
 
 		return negative ? -v : v;

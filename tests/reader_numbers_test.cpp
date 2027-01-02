@@ -1,12 +1,14 @@
 // Tests for long and large numbers in the reader:
-//   g++ -std=c++17 -g -fsanitize=address,undefined -Isrc src/ok_json_reader.cpp tests/reader_numbers_test.cpp -o reader_numbers_test
+//   g++ -std=c++17 -g -fsanitize=address,undefined -Isrc src/ok_json_reader.cpp src/ok_json_writer.cpp tests/reader_numbers_test.cpp -o reader_numbers_test
 //   ./reader_numbers_test
 
 #include "ok_json_reader.h"
+#include "ok_json_writer.h"
 
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <limits>
 #include <string>
 
@@ -23,7 +25,7 @@ static void check(bool ok, const std::string& what)
 	}
 }
 
-// compares with strtod, large powers of 10 are not exact so allow for a small difference
+// should be the nearest double, same as strtod
 static void check_double(const std::string& text, Type type)
 {
 	Reader reader;
@@ -32,7 +34,7 @@ static void check_double(const std::string& text, Type type)
 	check(reader.parse(text.c_str(), -1, &error) && reader.get_root().try_get(v), "parse " + text);
 
 	double expected = strtod(text.c_str(), nullptr);
-	check(v == expected || std::fabs(v - expected) <= std::fabs(expected) * 1e-15, "value " + text);
+	check(v == expected && std::signbit(v) == std::signbit(expected), "value " + text);
 	check(reader.get_root().debug_get_type() == type, "type " + text);
 }
 
@@ -84,6 +86,35 @@ static void test_how_it_is_written()
 	}
 }
 
+// a double should be the same after writing and reading it
+static void test_round_trip()
+{
+	uint64_t bits = 1;
+	for (int i = 0; i < 20000; ++i)
+	{
+		// simple random numbers, used as the bits in a double
+		bits ^= bits << 13;
+		bits ^= bits >> 7;
+		bits ^= bits << 17;
+		double value;
+		memcpy(&value, &bits, sizeof(value));
+		if (!std::isfinite(value))
+			continue;
+
+		OkJsonWriter::Writer writer;
+		{
+			OkJsonWriter::Proxy a(writer, OkJsonWriter::e_array);
+			a.add(value);
+		}
+
+		Reader reader;
+		std::string error;
+		double v = 0;
+		bool ok = reader.parse(writer._dest.data(), (int)writer._dest.size(), &error) && reader.get_root().get_child(0).try_get(v);
+		check(ok && v == value, "round trip " + std::string(writer._dest.begin(), writer._dest.end()));
+	}
+}
+
 int main()
 {
 	// all the parts that a number can have
@@ -121,6 +152,31 @@ int main()
 	check_double("0." + ones, e_number);
 	check_double("3." + ones, e_number);
 	check_double("0." + zeros, e_number);
+
+	// close to halfway between two doubles
+	check_double("9007199254740993", e_int);
+	check_double("9007199254740992.9999999999999999", e_number);
+	check_double("9007199254740993." + zeros + zeros + "1", e_number);
+	check_double("9007199254740993." + zeros + zeros, e_number);
+	check_double("0.1", e_number);
+	check_double("0.30000000000000004", e_number);
+	check_double("-123.456", e_number);
+	check_double("8.5e22", e_number);
+	check_double("1e23", e_number);
+	check_double("7e-23", e_number);
+	check_double("0." + zeros + "123e401", e_number);
+
+	// the largest and the smallest
+	check_double("1.7976931348623157e308", e_number);
+	check_double("1.7976931348623158e308", e_number);
+	check_double("1.7976931348623159e308", e_number); // inf
+	check_double("2.2250738585072014e-308", e_number);
+	check_double("2.2250738585072011e-308", e_number);
+	check_double("4.9406564584124654e-324", e_number);
+	check_double("2.4703282292062328e-324", e_number);
+	check_double("2.4703282292062327e-324", e_number); // 0
+	check_double("-1e-400", e_number);
+	test_round_trip();
 
 	check_int("2147483647", true, 2147483647);
 	check_int("-2147483648", true, -2147483647 - 1);
