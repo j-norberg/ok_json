@@ -259,7 +259,30 @@ namespace OkJsonReader_Private
 		return true;
 	}
 
-	// exact, returns false if the number is not whole or if it does not fit
+	// for numbers without fraction and exponent, returns false if the number does not fit
+	static bool digits_to_integer(TextSpan text, bool& negative, uint64_t& v)
+	{
+		const char* b = text._b;
+		negative = *b == '-';
+		if (negative)
+			++b;
+
+		// this many always fit
+		const int k_safe_digits = 19;
+		const char* safe_end = text._e - b > k_safe_digits ? b + k_safe_digits : text._e;
+		v = 0;
+		for (; b < safe_end; ++b)
+			v = v * 10 + (*b - '0');
+
+		for (; b < text._e; ++b)
+		{
+			if (!append_digit(v, *b - '0'))
+				return false;
+		}
+		return true;
+	}
+
+	// for all numbers, exact, returns false if the number is not whole or if it does not fit
 	static bool text_to_integer(TextSpan text, bool& negative, uint64_t& v)
 	{
 		const char* b = text._b;
@@ -319,11 +342,11 @@ namespace OkJsonReader_Private
 
 	// for all types of integers
 	template <typename T>
-	static bool text_to_integer(TextSpan text, T& v)
+	static bool text_to_integer(TextSpan text, bool only_digits, T& v)
 	{
 		bool negative;
 		uint64_t size;
-		if (!text_to_integer(text, negative, size))
+		if (!(only_digits ? digits_to_integer(text, negative, size) : text_to_integer(text, negative, size)))
 			return false;
 
 		uint64_t max = (uint64_t)std::numeric_limits<T>::max();
@@ -1167,7 +1190,7 @@ namespace OkJsonReader
 	static bool try_get_integer(const Proxy& p, T& v)
 	{
 		TextSpan text;
-		return p.try_get_number_text(text) && text_to_integer(text, v);
+		return p.try_get_number_text(text) && text_to_integer(text, p.get_type() == e_int, v);
 	}
 
 	bool Proxy::try_get(int& v) const { return try_get_integer(*this, v); }

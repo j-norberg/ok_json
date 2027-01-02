@@ -135,6 +135,16 @@ static void test_integers()
 	check_equal(write_value(std::numeric_limits<uint64_t>::max()), "18446744073709551615");
 	check_equal(write_value((int64_t)9007199254740993), "9007199254740993"); // not exact as double
 
+	// every number of digits
+	uint64_t power = 1;
+	for (int digits = 1; digits <= 20; ++digits)
+	{
+		check_equal(write_value(power), std::to_string(power));
+		check_equal(write_value(power - 1), std::to_string(power - 1));
+		check_equal(write_value(-(int64_t)(power / 10)), std::to_string(-(int64_t)(power / 10)));
+		power *= digits < 20 ? 10 : 1;
+	}
+
 	// these are different types on different platforms
 	check_equal(write_value(-1L), "-1");
 	check_equal(write_value(1UL), "1");

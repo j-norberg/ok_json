@@ -218,6 +218,18 @@ int main()
 	check_integer<long long>("-5", true, -5);
 	check_integer<unsigned long long>("5", true, 5);
 
+	// every number of digits
+	uint64_t power = 1;
+	for (int digits = 1; digits <= 20; ++digits)
+	{
+		check_integer<uint64_t>(std::to_string(power).c_str(), true, power);
+		check_integer<uint64_t>(std::to_string(power - 1).c_str(), true, power - 1);
+		check_integer<int64_t>(("-" + std::to_string(power / 10)).c_str(), true, -(int64_t)(power / 10));
+		power *= digits < 20 ? 10 : 1;
+	}
+	check_integer<uint64_t>("99999999999999999999", false); // 20 digits, but too large
+	check_integer<uint64_t>("100000000000000000000", false); // 21 digits
+
 	test_how_it_is_written();
 
 	if (g_failures == 0)
