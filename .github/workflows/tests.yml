@@ -33,6 +33,9 @@ jobs:
           echo "moving a Proxy, without help from the compiler"
           "$CXX" "-std=$STANDARD" -fno-elide-constructors -g -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc src/ok_json_writer.cpp tests/writer_test.cpp -o run_test
           ./run_test
+          echo "strings without SSE2, like on other processors"
+          "$CXX" "-std=$STANDARD" -U__SSE2__ -Wall -Wextra -g -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc src/ok_json_reader.cpp tests/reader_safety_test.cpp -o run_test
+          ./run_test
       - name: Get JSONTestSuite
         uses: actions/checkout@v7
         with:

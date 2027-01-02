@@ -8,6 +8,15 @@
 #include <vector>
 #include <string>
 
+// all 64-bit x86 processors have SSE2
+#if defined(__SSE2__) || defined(_M_X64)
+#define OK_JSON_SSE2
+#include <emmintrin.h>
+#ifdef _MSC_VER
+#include <intrin.h>
+#endif
+#endif
+
 // text is expected to be utf8, but that is not checked
 
 const uint32_t k_fnv1a_mul = 0x01000193;
@@ -49,6 +58,35 @@ namespace OkJsonReader_Private
 	0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0, // backslash
 	// the rest is 0
 	};
+
+	// returns the first control character, " or backslash (or e if there is none)
+	static const char* find_special_in_string(const char* b, const char* e)
+	{
+#ifdef OK_JSON_SSE2
+		// 16 characters at a time
+		for (; e - b >= 16; b += 16)
+		{
+			__m128i text = _mm_loadu_si128((const __m128i*)b);
+			__m128i control = _mm_cmpeq_epi8(_mm_min_epu8(text, _mm_set1_epi8(0x1f)), text); // text <= 0x1f
+			__m128i quote = _mm_cmpeq_epi8(text, _mm_set1_epi8('\"'));
+			__m128i backslash = _mm_cmpeq_epi8(text, _mm_set1_epi8('\\'));
+			int found = _mm_movemask_epi8(_mm_or_si128(control, _mm_or_si128(quote, backslash))); // one bit each
+			if (found != 0)
+			{
+#ifdef _MSC_VER
+				unsigned long first;
+				_BitScanForward(&first, (unsigned long)found);
+				return b + first;
+#else
+				return b + __builtin_ctz((unsigned int)found);
+#endif
+			}
+		}
+#endif
+		while (b < e && !k_special_in_string[(unsigned char)*b])
+			++b;
+		return b;
+	}
 
 	static ParseError make_error(Error code, TextSpan full_text, const char* position)
 	{
@@ -483,13 +521,9 @@ namespace OkJsonReader_Private
 			bool has_escapes = false;
 			for (;;)
 			{
-				// most characters end up here, so keep this simple
-				const char* b = _read._b;
-				while (b < _read._e && !is_special_in_string(*b))
-					++b;
-				_read._b = b;
+				_read._b = find_special_in_string(_read._b, _read._e);
 
-				if (b < _read._e && *b == '\"')
+				if (_read._b < _read._e && *_read._b == '\"')
 					return has_escapes;
 
 				if (!skip_special())
