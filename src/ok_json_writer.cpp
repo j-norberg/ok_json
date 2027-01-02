@@ -123,18 +123,28 @@ namespace OkJsonWriter
 			}
 		}
 
-		static void add_integer(Writer& w, long long v)
+		static void add_integer(Writer& w, unsigned long long v, bool negative = false)
 		{
+			// from the last digit to the first
 			char buf[32];
-			snprintf(buf, sizeof(buf), "%lld", v);
-			add_string(w, buf);
+			char* end = buf + sizeof(buf);
+			char* b = end;
+			do
+			{
+				*--b = (char)('0' + v % 10);
+				v /= 10;
+			} while (v != 0);
+
+			if (negative)
+				*--b = '-';
+			w._dest.insert(w._dest.end(), b, end);
 		}
 
-		static void add_integer(Writer& w, unsigned long long v)
+		static void add_integer(Writer& w, long long v)
 		{
-			char buf[32];
-			snprintf(buf, sizeof(buf), "%llu", v);
-			add_string(w, buf);
+			// the smallest value has no positive value of the same type
+			const unsigned long long size = (unsigned long long)v;
+			add_integer(w, v < 0 ? 0 - size : size, v < 0);
 		}
 
 		static void add_key(Writer& w, const char* key)
