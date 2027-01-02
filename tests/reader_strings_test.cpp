@@ -50,6 +50,23 @@ static void test_escapes()
 	check(!parses("{\"a\\"), "key ends inside escape code");
 }
 
+static void test_key_hash()
+{
+	// these have the same hash and length
+	check(HashedKey("declinate")._h == HashedKey("macallums")._h, "expected a collision");
+
+	Reader reader;
+	std::string error;
+	int v = 0;
+	check(reader.parse("{\"declinate\":1,\"macallums\":2,\"\xc3\xa5\":3}", -1, &error), "keys with same hash");
+	check(reader.get_root().get_child("declinate").try_get(v) && v == 1, "first key with same hash");
+	check(reader.get_root().get_child("macallums").try_get(v) && v == 2, "second key with same hash");
+	check(reader.get_root().get_child("\xc3\xa5").try_get(v) && v == 3, "utf8 key");
+
+	check(reader.parse("{\"declinate\":1}", -1, &error), "one of the keys");
+	check(!reader.get_root().get_child("macallums").try_get(v), "missing key with same hash");
+}
+
 static void test_truncated()
 {
 	const char* truncated[] = { "[", "{", "[1", "[1,", "[1,2,", "{\"a\"", "{\"a\":", "{\"a\":1", "{\"a\":1,", "[[1]", "[[1],", "{\"a\":{}", "[ ", "{ // x\n" };
@@ -65,6 +82,7 @@ static void test_truncated()
 int main()
 {
 	test_escapes();
+	test_key_hash();
 	test_truncated();
 
 	if (g_failures == 0)

@@ -7,7 +7,12 @@
 
 // fixme utf8? (other encoding too?)
 	
-const uint64_t k_fnv1a_mul = 0x00000100000001B3UL;
+const uint32_t k_fnv1a_mul = 0x01000193;
+
+static inline uint32_t fnv1a(uint32_t h, char c)
+{
+	return (h ^ (unsigned char)c) * k_fnv1a_mul;
+}
 
 namespace OkJsonReader_Private
 {
@@ -214,26 +219,24 @@ namespace OkJsonReader_Private
 
 		// same as skip_string but also calculate hash
 		// loop until "
-		uint64_t skip_key()
+		uint32_t skip_key()
 		{
-			uint64_t h = k_fnv1a_offset_basis;
+			uint32_t h = k_fnv1a_offset_basis;
 
 			for (; _read._b < _read._e; ++_read._b)
 			{
-				int v = *_read._b;
+				char v = *_read._b;
 				if (v == '\"')
 					break;
 
-				h ^= v;
-				h *= k_fnv1a_mul;
+				h = fnv1a(h, v);
 
 				// include the escaped character too, it could be a " or a backslash
 				if (v == '\\' && _read._b + 1 < _read._e)
 				{
 					++_read._b;
 					v = *_read._b;
-					h ^= v;
-					h *= k_fnv1a_mul;
+					h = fnv1a(h, v);
 				}
 			}
 
@@ -373,7 +376,7 @@ namespace OkJsonReader_Private
 			int key_start = (int)(_read._b - _dest->_text._b);
 
 			// loop until "
-			uint64_t key_hash = skip_key();
+			uint32_t key_hash = skip_key();
 			if (!accept('\"'))
 			{
 				set_error("key needs to end with \"");
@@ -791,16 +794,15 @@ namespace OkJsonReader
 	HashedKeyStripped HashedKeyStripped::from_string(const char* text)
 	{
 		int i = 0;
-		uint64_t h = k_fnv1a_offset_basis;
+		uint32_t h = k_fnv1a_offset_basis;
 
 		for (; ; ++i)
 		{
-			int v = text[i];
+			char v = text[i];
 			if (v == 0)
 				break;
 
-			h ^= v;
-			h *= k_fnv1a_mul;
+			h = fnv1a(h, v);
 		}
 
 		HashedKeyStripped ret;
@@ -814,16 +816,15 @@ namespace OkJsonReader
 		_b = text;
 		
 		int i = 0;
-		uint64_t h = k_fnv1a_offset_basis;
+		uint32_t h = k_fnv1a_offset_basis;
 
 		for (; ; ++i)
 		{
-			int v = text[i];
+			char v = text[i];
 			if (v == 0)
 				break;
 
-			h ^= v;
-			h *= k_fnv1a_mul;
+			h = fnv1a(h, v);
 		}
 
 		_s = i;

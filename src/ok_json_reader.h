@@ -7,7 +7,7 @@
 
 namespace OkJsonReader
 {
-	const uint64_t k_fnv1a_offset_basis = 0xcbf29ce484222325UL; // FNV-1a to speed up key-value access
+	const uint32_t k_fnv1a_offset_basis = 0x811c9dc5; // FNV-1a to speed up key-value access
 
 	enum Type
 	{
@@ -34,7 +34,7 @@ namespace OkJsonReader
 	{
 		int32_t _b; // string from text
 		int32_t _e;
-		uint64_t _h;
+		uint32_t _h;
 	};
 
 	struct KvP
@@ -91,7 +91,7 @@ namespace OkJsonReader
 	struct HashedKey
 	{
 		const char* _b = nullptr;
-		uint64_t _h = k_fnv1a_offset_basis; // hash
+		uint32_t _h = k_fnv1a_offset_basis; // hash
 		int32_t _s = 0;
 
 		// key has to include escape codes (to match json-file)
@@ -99,9 +99,10 @@ namespace OkJsonReader
 	};
 
 	// same as above but forget about full text
+	// another key with the same hash and length is also seen as a match, use HashedKey for text that is not trusted
 	struct HashedKeyStripped
 	{
-		uint64_t _h; // hash
+		uint32_t _h; // hash
 		int32_t _s; // size
 
 		// key to include escape codes (to match json-file)
