@@ -65,11 +65,11 @@ static void test_decode()
 	check_string("\\ud83d\\u0041", "\xef\xbf\xbd" "A");
 	check_string("\\ud83d\\ud83d\\ude00", "\xef\xbf\xbd\xf0\x9f\x98\x80");
 
-	// invalid escape codes are kept
-	check_string("a\\qb", "a\\qb");
-	check_string("\\u12", "\\u12");
-	check_string("\\u12g4", "\\u12g4");
-	check_string("\\ud83d\\u12", "\xef\xbf\xbd\\u12");
+	// invalid escape codes are kept (they are errors in parse)
+	check(Proxy::unescape("a\\qb") == "a\\qb", "invalid escape code");
+	check(Proxy::unescape("\\u12") == "\\u12", "too few hex digits");
+	check(Proxy::unescape("\\u12g4") == "\\u12g4", "invalid hex digit");
+	check(Proxy::unescape("\\ud83d\\u12") == "\xef\xbf\xbd\\u12", "invalid after surrogate");
 	check(Proxy::unescape("a\\") == "a\\", "ends with backslash");
 }
 

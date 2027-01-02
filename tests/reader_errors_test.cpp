@@ -53,6 +53,23 @@ int main()
 	check_error("01", "line: 1, col: 2 desc: expecting EOF");
 	check_error("-01", "line: 1, col: 3 desc: expecting EOF");
 
+	// strings and keys
+	const std::string control = "control characters (like new line and tab) need escape codes in strings";
+	check_error("\"a\nb\"", "line: 1, col: 3 desc: " + control);
+	check_error("[\"\t\"]", "line: 1, col: 3 desc: " + control);
+	check_error("{\"a\x1f\":1}", "line: 1, col: 4 desc: " + control);
+	check_error("\"a\\\n\"", "line: 1, col: 4 desc: invalid escape code");
+	check_error("\"\\q\"", "line: 1, col: 3 desc: invalid escape code");
+	check_error("\"\\x41\"", "line: 1, col: 3 desc: invalid escape code");
+	check_error("\"\\U0041\"", "line: 1, col: 3 desc: invalid escape code");
+	check_error("{\"\\q\":1}", "line: 1, col: 4 desc: invalid escape code");
+	check_error("\"\\u\"", "line: 1, col: 4 desc: escape code \\u needs 4 hex digits");
+	check_error("\"\\u12\"", "line: 1, col: 6 desc: escape code \\u needs 4 hex digits");
+	check_error("\"\\u12g4\"", "line: 1, col: 6 desc: escape code \\u needs 4 hex digits");
+	check_error("{\"\\u004\":1}", "line: 1, col: 8 desc: escape code \\u needs 4 hex digits");
+	check_error("\"\\", "line: 1, col: 3 desc: string needs to end with \"");
+	check_error("\"\\u00", "line: 1, col: 6 desc: string needs to end with \"");
+
 	// the text ends too early
 	check_error("", "line: 1, col: 1 desc: expecting value");
 	check_error("[1,", "line: 1, col: 4 desc: expecting value");

@@ -91,6 +91,7 @@ if (value.try_get(span))
   - `double` gives the nearest possible value, so a `double` from the writer reads back as exactly the same.
   - `try_get_number_text` gives the number as it is written, for example to use with a library for larger numbers.
 - **Nesting** is limited to 512 levels.
+- **Strings** have to follow the json standard. Invalid escape codes are errors, and so are control characters (like new line and tab) without escape code. Invalid utf8 is not detected.
 - **Extensions:** `//` comments and trailing commas are accepted.
 
 ## Writing

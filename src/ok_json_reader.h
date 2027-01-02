@@ -131,7 +131,7 @@ namespace OkJsonReader
 		TextSpan debug_get_as_raw_string() const; // available for all types (not objects or arrays) "raw" means that escape codes are still in here
 
 		// applies escape-codes, the result is utf8
-		// (invalid escape-codes are kept as they are, unpaired surrogates become U+FFFD)
+		// (unpaired surrogates become U+FFFD, invalid escape-codes are kept as they are but those are errors in parse)
 		static std::string unescape(TextSpan text);
 
 		// true for a string with escape-codes, when false the TextSpan is already the final text
