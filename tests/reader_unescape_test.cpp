@@ -118,7 +118,7 @@ static void test_round_trip()
 
 int main()
 {
-	static_assert(sizeof(Value) == 24 || sizeof(double) != 8 || alignof(double) != 8, "the flag should fit in the padding");
+	static_assert(sizeof(Value) == 12 && sizeof(KvP) == 24, "these are stored for every value, keep them small");
 
 	test_decode();
 	test_other_types();

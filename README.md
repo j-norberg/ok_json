@@ -61,7 +61,7 @@ int main()
 }
 ```
 
-`try_get` returns `false` if the value has another type, if the key does not exist, or if a number does not fit in an `int`.
+`try_get` returns `false` if the value has another type, if the key does not exist, or if a number does not fit in the type you ask for.
 
 ### Strings without copying
 
@@ -86,7 +86,10 @@ if (value.try_get(span))
 - **Reuse:** you can parse again with the same `Reader`, which reuses its memory. Do not use any `Proxy` from the previous text after that.
 - **Out of range:** `get_child` gives a null value and `get_key` gives an empty span (with `_b == nullptr`) if the index is out of range.
 - **Keys** are compared as they are in the source text, including escape codes. If a key occurs more than once, the first one is used.
-- **Numbers** are stored as `double`, so integers above 2^53 are not exact.
+- **Numbers** are converted each time you call `try_get`, so keep the result if you need it many times.
+  - All integer types can be used, and are exact. `try_get` returns `false` if the number does not fit, or is not whole (`2.0` and `2e3` are whole, `2.5` is not).
+  - `double` can differ in the last digits for very long numbers.
+  - `try_get_number_text` gives the number as it is written, for example to use with a library for larger numbers.
 - **Nesting** is limited to 512 levels.
 - **Extensions:** `//` comments and trailing commas are accepted.
 
@@ -130,7 +133,7 @@ Output:
 - Objects and arrays are closed when their `Proxy` goes out of scope, so the text is complete after that.
 - `_dest` is not null-terminated. Use `_dest.size()`, also when passing it to `Reader::parse`.
 - Strings and keys are escaped for you. Text should be utf8.
-- All integer types are written exactly, also 64-bit. Many json parsers (including this one) read numbers as `double`, which is not exact above 2^53. Consider writing large ids as strings.
+- All integer types are written exactly, also 64-bit. Many json parsers read numbers as `double`, which is not exact above 2^53. Consider writing large ids as strings.
 - Use `add(nullptr, "key")` to write `null`. A `const char*` that is `nullptr` is also written as `null`, and so are `nan` and `inf`.
 
 ## Tests

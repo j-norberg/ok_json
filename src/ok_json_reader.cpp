@@ -1,6 +1,7 @@
 #include "ok_json_reader.h"
 
 #include <cmath>
+#include <cstdio>
 #include <limits>
 #include <vector>
 #include <string>
@@ -150,6 +151,201 @@ namespace OkJsonReader_Private
 		array_values = (size_t)std::fmin(guess_values, text_length / 2);
 	}
 
+	// reads digits and returns how many there are
+	// v is exact for up to 18 digits, longer numbers are: v * 10^dropped_digits
+	static int64_t read_digits(const char*& b, const char* e, int64_t& v, int64_t& dropped_digits)
+	{
+		const int64_t k_max = std::numeric_limits<int64_t>::max();
+		const char* start = b;
+		v = 0;
+		dropped_digits = 0;
+
+		// this many digits always fit
+		const int k_safe_digits = 18;
+		const char* safe_end = e - b > k_safe_digits ? b + k_safe_digits : e;
+		for (; b < safe_end && *b >= '0' && *b <= '9'; ++b)
+			v = v * 10 + (*b - '0');
+
+		for (; b < e && *b >= '0' && *b <= '9'; ++b)
+		{
+			int digit = *b - '0';
+			if (dropped_digits == 0 && v <= (k_max - digit) / 10)
+				v = v * 10 + digit;
+			else
+				++dropped_digits;
+		}
+		return b - start;
+	}
+
+	// reads everything after the e, clamps so that the result never overflows
+	static int64_t read_exponent(const char* b, const char* e)
+	{
+		bool negative = *b == '-';
+		if (*b == '-' || *b == '+')
+			++b;
+
+		int64_t v = 0;
+		for (; b < e; ++b)
+		{
+			v = v * 10 + (*b - '0');
+			if (v > k_max_exponent)
+				v = k_max_exponent;
+		}
+		return negative ? -v : v;
+	}
+
+	// these only work on text that is already checked by the parser
+
+	static double text_to_double(TextSpan text)
+	{
+		const char* b = text._b;
+		bool negative = *b == '-';
+		if (negative)
+			++b;
+
+		int64_t whole;
+		int64_t dropped_digits;
+		read_digits(b, text._e, whole, dropped_digits);
+		double v = (double)whole;
+
+		if (b < text._e && *b == '.')
+		{
+			double weight = 1;
+			double fraction = 0;
+			for (++b; b < text._e && *b >= '0' && *b <= '9'; ++b)
+			{
+				// ignore digits that are too small to matter, before weight becomes inf
+				if (weight < 1e300)
+				{
+					weight *= 10;
+					fraction = fraction * 10 + (*b - '0');
+				}
+			}
+
+			if (dropped_digits == 0) // otherwise the fraction is too small to matter
+				v += fraction / weight;
+		}
+
+		// scale once, a long number with a negative exponent could overflow in between otherwise
+		int64_t exponent = dropped_digits;
+		if (b < text._e)
+			exponent += read_exponent(b + 1, text._e);
+
+		if (exponent != 0 && v != 0.0) // the power can be inf, and 0 * inf is nan
+		{
+			int64_t size = exponent < 0 ? -exponent : exponent;
+			double mul = size < k_power_table_size ? k_power_table[size] : pow(10.0, (double)size);
+			if (exponent < 0)
+				v /= mul;
+			else
+				v *= mul;
+		}
+
+		return negative ? -v : v;
+	}
+
+	// returns false if it would overflow
+	static bool append_digit(uint64_t& v, int digit)
+	{
+		const uint64_t k_max = std::numeric_limits<uint64_t>::max();
+		if (v > (k_max - digit) / 10)
+			return false;
+
+		v = v * 10 + digit;
+		return true;
+	}
+
+	// exact, returns false if the number is not whole or if it does not fit
+	static bool text_to_integer(TextSpan text, bool& negative, uint64_t& v)
+	{
+		const char* b = text._b;
+		negative = *b == '-';
+		if (negative)
+			++b;
+
+		v = 0;
+		int64_t zeros = 0; // not added to v yet, they could be removed by a negative exponent
+		int64_t exponent = 0;
+		bool in_fraction = false;
+		for (; b < text._e && *b != 'e' && *b != 'E'; ++b)
+		{
+			if (*b == '.')
+			{
+				in_fraction = true;
+				continue;
+			}
+
+			if (in_fraction)
+				--exponent;
+
+			if (*b == '0')
+			{
+				++zeros;
+				continue;
+			}
+
+			for (; zeros > 0 && v != 0; --zeros)
+			{
+				if (!append_digit(v, 0))
+					return false;
+			}
+			zeros = 0;
+
+			if (!append_digit(v, *b - '0'))
+				return false;
+		}
+
+		if (v == 0)
+			return true;
+
+		if (b < text._e)
+			exponent += read_exponent(b + 1, text._e);
+
+		exponent += zeros;
+		if (exponent < 0)
+			return false; // not whole
+
+		for (; exponent > 0; --exponent)
+		{
+			if (!append_digit(v, 0))
+				return false;
+		}
+		return true;
+	}
+
+	// for all types of integers
+	template <typename T>
+	static bool text_to_integer(TextSpan text, T& v)
+	{
+		bool negative;
+		uint64_t size;
+		if (!text_to_integer(text, negative, size))
+			return false;
+
+		uint64_t max = (uint64_t)std::numeric_limits<T>::max();
+		if (!negative)
+		{
+			if (size > max)
+				return false;
+
+			v = (T)size;
+			return true;
+		}
+
+		if (size == 0)
+		{
+			v = 0;
+			return true;
+		}
+
+		// the smallest one is one more than max, and unsigned types have no negative numbers
+		if (!std::numeric_limits<T>::is_signed || size - 1 > max)
+			return false;
+
+		v = (T)(0 - (T)(size - 1) - 1);
+		return true;
+	}
+
 	struct Parser
 	{
 		TextSpan _read; // read from here
@@ -243,40 +439,6 @@ namespace OkJsonReader_Private
 			return h;
 		}
 
-		double accept_fraction()
-		{
-			double weight = 1;
-			double v = 0;
-			for (; _read._b < _read._e; ++_read._b)
-			{
-				char c = *_read._b;
-				switch (c)
-				{
-				case '0':
-				case '1':
-				case '2':
-				case '3':
-				case '4':
-				case '5':
-				case '6':
-				case '7':
-				case '8':
-				case '9':
-					// ignore digits that are too small to matter, before weight becomes inf
-					if (weight < 1e300)
-					{
-						weight *= 10;
-						v *= 10;
-						v += (c - '0');
-					}
-					break;
-				default:
-					return v / weight;
-				}
-			}
-			return v / weight;
-		}
-
 		static bool is_digit(char c)
 		{
 			return c >= '0' && c <= '9';
@@ -292,52 +454,10 @@ namespace OkJsonReader_Private
 			return false;
 		}
 
-		// loop until not inside number
-		int64_t accept_digits()
+		void skip_digits()
 		{
-			// this many digits always fit
-			const int k_safe_digits = 18;
-			const char* safe_end = _read._e - _read._b > k_safe_digits ? _read._b + k_safe_digits : _read._e;
-
-			int64_t v = 0;
-			for (; _read._b < safe_end && is_digit(*_read._b); ++_read._b)
-				v = v * 10 + (*_read._b - '0');
-			return v;
-		}
-
-		// continue after accept_digits, for long numbers
-		// returns how many digits that did not fit, the number is then: v * 10^result
-		int64_t accept_more_digits(int64_t& v)
-		{
-			const int64_t k_max = std::numeric_limits<int64_t>::max();
-			int64_t dropped_digits = 0;
-			for (; _read._b < _read._e && is_digit(*_read._b); ++_read._b)
-			{
-				int digit = *_read._b - '0';
-				if (dropped_digits == 0 && v <= (k_max - digit) / 10)
-					v = v * 10 + digit;
-				else
-					++dropped_digits;
-			}
-			return dropped_digits;
-		}
-
-		// same as accept_digits but clamps, so that the result never overflows
-		int64_t accept_exponent_digits()
-		{
-			int64_t v = 0;
-
-			for (; _read._b < _read._e; ++_read._b)
-			{
-				char c = *_read._b;
-				if (c < '0' || c > '9')
-					break;
-
-				v = v * 10 + (c - '0');
-				if (v > k_max_exponent)
-					v = k_max_exponent;
-			}
-			return v;
+			while (_read._b < _read._e && is_digit(*_read._b))
+				++_read._b;
 		}
 
 		// only keeps the first error, anything after that is just a consequence of it
@@ -393,7 +513,7 @@ namespace OkJsonReader_Private
 		{
 			if (!enter_container())
 			{
-				return { e_null, -1, -1, false, 0 };
+				return Value();
 			}
 
 			// children of this object are on the stack from here
@@ -411,21 +531,21 @@ namespace OkJsonReader_Private
 				Key k = parse_key(); // does not touch the source-text, thus leaves escape codes
 				if (_error)
 				{
-					return { e_null, -1, -1, false, 0 };
+					return Value();
 				}
 
 				skip_ws();
 				if (!accept(':'))
 				{
 					set_error("need \":\" after key");
-					return { e_null, -1, -1, false, 0 };
+					return Value();
 				}
 
 				// expect :
 				Value v = parse_value();
 				if (_error)
 				{
-					return { e_null, -1, -1, false, 0 };
+					return Value();
 				}
 
 				KvP kvp{k,v};
@@ -438,7 +558,7 @@ namespace OkJsonReader_Private
 				if (!accept(','))
 				{
 					set_error("need \",\" between key-values");
-					return { e_null, -1, -1, false, 0 }; // null-value is error...
+					return Value(); // null-value is error...
 				};
 			}
 
@@ -451,7 +571,7 @@ namespace OkJsonReader_Private
 			--_parse_depth;
 
 			// return the value
-			return { e_object, object_begin, object_end, false, 0 }; // null-value is error...
+			return Value(e_object, object_begin, object_end); // null-value is error...
 		}
 
 		
@@ -459,7 +579,7 @@ namespace OkJsonReader_Private
 		{
 			if (!enter_container())
 			{
-				return { e_null, -1, -1, false, 0 };
+				return Value();
 			}
 
 			// children of this array are on the stack from here
@@ -478,7 +598,7 @@ namespace OkJsonReader_Private
 				Value v = parse_value();
 				if (_error)
 				{
-					return { e_null, -1, -1, false, 0 };
+					return Value();
 				}
 
 				_array_stack.push_back(v);
@@ -492,7 +612,7 @@ namespace OkJsonReader_Private
 				if (!accept(','))
 				{
 					set_error("need \",\" between values");
-					return { e_null, -1, -1, false, 0 }; // null-value is error...
+					return Value(); // null-value is error...
 				}
 			}
 
@@ -505,7 +625,7 @@ namespace OkJsonReader_Private
 			--_parse_depth;
 
 			// return the value
-			return { e_array, array_begin, array_end, false, 0 }; // null-value is error...
+			return Value(e_array, array_begin, array_end); // null-value is error...
 		}
 
 		void skip_comment()
@@ -543,13 +663,13 @@ namespace OkJsonReader_Private
 			if (!accept('\"'))
 			{
 				set_error("string needs to end with \"");
-				return { e_null, -1, -1, false, 0 };
+				return Value();
 			}
 
 			// set end
 			int string_end = (int)(_read._b - 1 - _dest->_text._b);
 
-			return { e_string, string_start, string_end, has_escapes, 0 };
+			return Value(e_string, string_start, string_end, has_escapes);
 		}
 
 		Value parse_true()
@@ -560,11 +680,11 @@ namespace OkJsonReader_Private
 			if (!accept_literal("rue", 3))
 			{
 				set_error("invalid value, expecting \"true\"");
-				return { e_null, -1, -1, false, 0 };
+				return Value();
 			}
 
 			int true_end = (int)(_read._b - _dest->_text._b);
-			return { e_true, true_end - 4, true_end, false, 0 };
+			return Value(e_true, true_end - 4, true_end);
 		}
 
 		Value parse_false()
@@ -575,11 +695,11 @@ namespace OkJsonReader_Private
 			if (!accept_literal("alse", 4))
 			{
 				set_error("invalid value, expecting \"false\"");
-				return { e_null, -1, -1, false, 0 };
+				return Value();
 			}
 
 			int false_end = (int)(_read._b - _dest->_text._b);
-			return { e_false, false_end - 5, false_end, false, 0 };
+			return Value(e_false, false_end - 5, false_end);
 		}
 
 		// accept all of the characters or none of them
@@ -622,93 +742,48 @@ namespace OkJsonReader_Private
 			return r;
 		}
 
+		// only checks the number, it is converted when someone asks for it
 		Value parse_number()
 		{
 			int number_start = (int)(_read._b - _dest->_text._b);
+			bool has_fraction = false;
+			bool has_exponent = false;
 
-			Type number_type = e_int; // a convenience...
-			int64_t whole = 0;
-			int64_t dropped_digits = 0;
-			double fraction = 0;
-
-			bool flip_sign = accept('-');
-			bool leading_zero = accept('0');
-			if (!leading_zero)
+			accept('-');
+			if (!accept('0')) // no more digits after a leading zero
 			{
 				if (!expect_digit("number needs a digit after -"))
-					return { e_null, -1, -1, false, 0 };
+					return Value();
 
-				// digits until 
-				whole = accept_digits();
-				if (_read._b < _read._e && is_digit(*_read._b))
-					dropped_digits = accept_more_digits(whole);
+				skip_digits();
 			}
 
-			bool has_fraction = accept('.');
-			if (has_fraction)
+			if (accept('.'))
 			{
-				// fixme this could be better if we did the exponent-shifting while parsing these (since it could end up as a large number)
-				// digits
 				if (!expect_digit("number needs a digit after ."))
-					return { e_null, -1, -1, false, 0 };
+					return Value();
 
-				fraction = accept_fraction();
-				if (fraction != 0.0)
-				{
-					number_type = e_number;
-				}
+				skip_digits();
+				has_fraction = true;
 			}
 
-			double v = (double)whole;
-			if (dropped_digits == 0) // otherwise the fraction is too small to matter
-				v += fraction;
-
-			int64_t exponent = 0;
-			bool has_exponent = accept('e','E');
-			if (has_exponent)
+			if (accept('e', 'E'))
 			{
-				// +/-
-				bool flip_exponent_sign = accept('-');
-				if (!flip_exponent_sign)
+				if (!accept('-'))
 				{
-					accept('+'); // optional, makes no difference
+					accept('+');
 				}
 
-				// digits again
 				if (!expect_digit("number needs a digit in the exponent"))
-					return { e_null, -1, -1, false, 0 };
+					return Value();
 
-				exponent = accept_exponent_digits();
-				if (exponent >= k_power_table_size || (flip_exponent_sign && exponent != 0))
-				{
-					number_type = e_number;
-				}
-
-				if (flip_exponent_sign)
-				{
-					exponent = -exponent;
-				}
-			}
-
-			// scale once, a long number with a negative exponent could overflow in between otherwise
-			exponent += dropped_digits;
-			if (exponent != 0 && v != 0.0) // the power can be inf, and 0 * inf is nan
-			{
-				int64_t size = exponent < 0 ? -exponent : exponent;
-				double mul = size < k_power_table_size ? k_power_table[size] : pow(10.0, (double)size);
-				if (exponent < 0)
-					v /= mul;
-				else
-					v *= mul;
-			}
-
-			if (flip_sign)
-			{
-				v = -v;
+				skip_digits();
+				has_exponent = true;
 			}
 
 			int number_end = (int)(_read._b - _dest->_text._b);
-			return { number_type, number_start, number_end, false, v };
+			Type number_type = has_fraction || has_exponent ? e_number : e_int;
+			return Value(number_type, number_start, number_end, false, has_fraction, has_exponent);
 		}
 
 		Value parse_null()
@@ -719,11 +794,11 @@ namespace OkJsonReader_Private
 			if (!accept_literal("ull", 3))
 			{
 				set_error("invalid value, expecting \"null\"");
-				return { e_null, -1, -1, false, 0 };
+				return Value();
 			}
 
 			int null_end = (int)(_read._b - _dest->_text._b);
-			return { e_null, null_end - 4, null_end, false, 0 };
+			return Value(e_null, null_end - 4, null_end);
 		}
 
 		Value parse_value()
@@ -757,7 +832,7 @@ namespace OkJsonReader_Private
 			// error
 			// expecting a value got "character"
 			set_error("expecting value");
-			return { e_null, -1, -1, false, 0 }; // null-value is error...
+			return Value(); // null-value is error...
 		}
 
 		// can scan and count the numbers of { and } to guess the sizes
@@ -1055,7 +1130,17 @@ namespace OkJsonReader
 		return false;
 	}
 
-	bool Proxy::try_get(int& v) const
+	bool Proxy::has_fraction() const
+	{
+		return _value._has_fraction;
+	}
+
+	bool Proxy::has_exponent() const
+	{
+		return _value._has_exponent;
+	}
+
+	bool Proxy::try_get_number_text(TextSpan& v) const
 	{
 		if (_value._t != e_int && _value._t != e_number)
 		{
@@ -1063,51 +1148,66 @@ namespace OkJsonReader
 			return false;
 		}
 
-		// has to fit, after removing the fraction (also false for inf)
-		double whole = std::trunc(_value._number);
-		if (!(whole >= std::numeric_limits<int>::min() && whole <= std::numeric_limits<int>::max()))
-			return false;
-
-		if (_value._t == e_number)
-			puts("warning truncating number into int"); // maybe settings for runtime-warnings?
-
-		v = (int)whole;
+		const char* text = _parsed->_text._b;
+		v = { text + _value._b, text + _value._e };
 		return true;
+	}
+
+	bool Proxy::try_get(int& v) const
+	{
+		TextSpan text;
+		return try_get_number_text(text) && text_to_integer(text, v);
+	}
+
+	bool Proxy::try_get(unsigned int& v) const
+	{
+		TextSpan text;
+		return try_get_number_text(text) && text_to_integer(text, v);
+	}
+
+	bool Proxy::try_get(long& v) const
+	{
+		TextSpan text;
+		return try_get_number_text(text) && text_to_integer(text, v);
+	}
+
+	bool Proxy::try_get(unsigned long& v) const
+	{
+		TextSpan text;
+		return try_get_number_text(text) && text_to_integer(text, v);
+	}
+
+	bool Proxy::try_get(long long& v) const
+	{
+		TextSpan text;
+		return try_get_number_text(text) && text_to_integer(text, v);
+	}
+
+	bool Proxy::try_get(unsigned long long& v) const
+	{
+		TextSpan text;
+		return try_get_number_text(text) && text_to_integer(text, v);
 	}
 
 	bool Proxy::try_get(double& v) const
 	{
-		switch (_value._t)
-		{
-		case e_int:
-		case e_number:
-			v = _value._number;
-			return true;
+		TextSpan text;
+		if (!try_get_number_text(text))
+			return false;
 
-		default:break;
-		}
-
-		return false;
+		v = text_to_double(text);
+		return true;
 	}
 
 	bool Proxy::try_get(float& v) const
 	{
-		switch (_value._t)
-		{
-		case e_int:
-		case e_number:
-			v = (float)_value._number;
-			return true;
+		double d;
+		if (!try_get(d))
+			return false;
 
-		default:break;
-		}
-
-		return false;
+		v = (float)d;
+		return true;
 	}
-
-
-
-
 
 	int Proxy::size() const
 	{
@@ -1148,15 +1248,12 @@ namespace OkJsonReader
 		}
 
 		// only supported by array and object
-		return Proxy({ e_null, -1, -1, false, 0 }, _parsed);
+		return Proxy(Value(), _parsed);
 	}
 
-	bool Proxy::keys_same(const HashedKey& a, Key b) const
+	// only compares length and text, compare the hash first
+	bool Proxy::keys_same(const HashedKey& a, const Key& b) const
 	{
-		// hash
-		if (a._h != b._h)
-			return false;
-
 		// length
 		int b_len = b._e - b._b;
 		if (b_len != a._s)
@@ -1180,19 +1277,19 @@ namespace OkJsonReader
 		if (_value._t == e_object)
 		{
 			// compare all (hash-first)
-			int lim = _value._e;
-			for (int i = _value._b; i < lim; ++i)
+			const KvP* kvps = _parsed->_object_kvps.data();
+			const KvP* end = kvps + _value._e;
+			for (const KvP* kvp = kvps + _value._b; kvp < end; ++kvp)
 			{
-				const KvP& kvp = _parsed->_object_kvps[i];
-				if (keys_same(key, kvp._k))
+				if (kvp->_k._h == key._h && keys_same(key, kvp->_k))
 				{
-					return Proxy(kvp._v, _parsed);
+					return Proxy(kvp->_v, _parsed);
 				}
 			}
 		}
 
 		// if issue return empty proxy
-		return Proxy({ e_null, -1, -1, false, 0 }, _parsed);
+		return Proxy(Value(), _parsed);
 	}
 
 	Proxy Proxy::get_child(HashedKeyStripped key) const
@@ -1200,23 +1297,23 @@ namespace OkJsonReader
 		if (_value._t == e_object)
 		{
 			// compare all only hash+length
-			int lim = _value._e;
-			for (int i = _value._b; i < lim; ++i)
+			const KvP* kvps = _parsed->_object_kvps.data();
+			const KvP* end = kvps + _value._e;
+			for (const KvP* kvp = kvps + _value._b; kvp < end; ++kvp)
 			{
-				const KvP& kvp = _parsed->_object_kvps[i];
-				const Key& k = kvp._k;
+				const Key& k = kvp->_k;
 				if (key._h != k._h)
 					continue;
 
 				if (key._s != (k._e-k._b))
 					continue;
 
-				return Proxy(kvp._v, _parsed);
+				return Proxy(kvp->_v, _parsed);
 			}
 		}
 
 		// if issue return empty proxy
-		return Proxy({ e_null, -1, -1, false, 0 }, _parsed);
+		return Proxy(Value(), _parsed);
 	}
 
 
@@ -1329,15 +1426,10 @@ namespace OkJsonReader
 		break;
 
 		case e_int:
-			double inum; // can be larger than int
-			p.try_get(inum);
-			printf("[int] %.0f\n", inum);
-			break;
-
 		case e_number:
-			double num;
-			p.try_get(num);
-			printf("[number] %f\n", num);
+			put(p.debug_get_type() == e_int ? "[int] " : "[number] ");
+			put(p.debug_get_as_raw_string());
+			putchar('\n');
 			break;
 
 		case e_string:
