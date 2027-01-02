@@ -1242,6 +1242,16 @@ namespace OkJsonReader
 		return false;
 	}
 
+	bool Proxy::exists() const
+	{
+		return _value._b >= 0; // everything from the text has a position
+	}
+
+	bool Proxy::is_null() const
+	{
+		return _value._t == e_null && exists();
+	}
+
 	bool Proxy::has_fraction() const
 	{
 		return _value._has_fraction;
@@ -1473,10 +1483,11 @@ namespace OkJsonReader
 			return true;
 		}
 
+		// do not leave a part of the text as the result
+		_parsed._root = Value();
+
 		if (put_error_here != nullptr)
 			*put_error_here = parser._error_description;
-		else
-			puts(parser._error_description.c_str());
 
 		return false;
 	}

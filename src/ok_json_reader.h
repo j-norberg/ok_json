@@ -130,6 +130,12 @@ namespace OkJsonReader
 		Type debug_get_type() const;
 		TextSpan debug_get_as_raw_string() const; // available for all types (not objects or arrays) "raw" means that escape codes are still in here
 
+		// false if there was no such key or index in get_child, or if the text could not be parsed
+		bool exists() const;
+
+		// true for null in the text, false if the value does not exist
+		bool is_null() const;
+
 		// applies escape-codes, the result is utf8
 		// (unpaired surrogates become U+FFFD, invalid escape-codes are kept as they are but those are errors in parse)
 		static std::string unescape(TextSpan text);
@@ -160,7 +166,7 @@ namespace OkJsonReader
 
 		int size() const; // valid for string, array and object only
 		TextSpan get_key(int i) const; // valid for object only, otherwise (or if out of range) _b and _e are nullptr
-		Proxy get_child(int i) const; // valid for array and object only, otherwise (or if out of range) the result is null
+		Proxy get_child(int i) const; // valid for array and object only, otherwise (or if out of range) the result does not exist
 		Proxy get_child(HashedKey key_string) const; // valid only for object, get value by key
 		Proxy get_child(HashedKeyStripped key) const; // same as above but skips full string-compare (only hash + length)
 
@@ -181,6 +187,7 @@ namespace OkJsonReader
 	// parser
 	struct Reader
 	{
+		// returns false if there is an error, the description (with line and column) is only available in put_error_here
 		// can be called again, this makes proxy-objects from the previous text invalid
 		bool parse(const char* text, int text_length = -1, std::string* put_error_here = nullptr);
 

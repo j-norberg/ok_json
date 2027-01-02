@@ -63,6 +63,18 @@ int main()
 
 `try_get` returns `false` if the value has another type, if the key does not exist, or if a number does not fit in the type you ask for.
 
+`exists` tells if a key was found, and `is_null` if the value is `null`:
+
+```cpp
+OkJsonReader::Proxy nickname = root.get_child("nickname");
+if (!nickname.exists())
+	puts("no nickname in the text");
+else if (nickname.is_null())
+	puts("nickname is null");
+```
+
+This also works in several steps. `root.get_child("a").get_child("b")` does not exist if any of the keys is missing.
+
 ### Strings without copying
 
 `try_get` with a `TextSpan` never allocates, but the span still has the escape codes (like `\n`) from the source text. Use `has_escapes` to know if that matters:
@@ -82,9 +94,10 @@ if (value.try_get(span))
 
 ### Good to know
 
+- **Errors** are never printed. Without a string for the error in `parse`, you only know that it failed.
 - **Lifetime:** the source text and the `Reader` have to stay alive (and not be moved) for as long as you use a `Proxy` or `TextSpan`.
 - **Reuse:** you can parse again with the same `Reader`, which reuses its memory. Do not use any `Proxy` from the previous text after that.
-- **Out of range:** `get_child` gives a null value and `get_key` gives an empty span (with `_b == nullptr`) if the index is out of range.
+- **Out of range:** `get_child` gives a value that does not exist and `get_key` gives an empty span (with `_b == nullptr`) if the index is out of range.
 - **Keys** are compared as they are in the source text, including escape codes. If a key occurs more than once, the first one is used.
 - **Numbers** are converted each time you call `try_get`, so keep the result if you need it many times.
   - All integer types can be used, and are exact. `try_get` returns `false` if the number does not fit, or is not whole (`2.0` and `2e3` are whole, `2.5` is not).
