@@ -13,8 +13,8 @@ namespace OkJsonReader
 	{
 		e_object,
 		e_array,
-		e_int,		// 42
-		e_number,	// 42.42e2
+		e_int,		// 42 (only digits)
+		e_number,	// 42.42e2 (has a fraction or an exponent)
 		e_string,
 		e_true,
 		e_false,
@@ -23,11 +23,24 @@ namespace OkJsonReader
 
 	struct Value
 	{
-		Type _t;
-		int32_t _b;
+		int32_t _b; // objects and arrays index into Parsed, all other types index into the source-text
 		int32_t _e;
-		bool _has_escapes; // only for strings (fits in the padding before _number)
-		double _number;
+
+		// these share 32 bits, that are written once (separate bytes made the parser slower)
+		Type _t : 8;
+		uint32_t _has_escapes : 1; // only for strings
+		uint32_t _has_fraction : 1; // only for numbers
+		uint32_t _has_exponent : 1; // only for numbers
+
+		Value(Type t = e_null, int32_t b = -1, int32_t e = -1, bool has_escapes = false, bool has_fraction = false, bool has_exponent = false)
+			:_b(b)
+			,_e(e)
+			,_t(t)
+			,_has_escapes(has_escapes)
+			,_has_fraction(has_fraction)
+			,_has_exponent(has_exponent)
+		{
+		}
 	};
 
 	struct Key
@@ -80,7 +93,7 @@ namespace OkJsonReader
 		// objects
 		std::vector<KvP> _object_kvps; // objects index into here
 		
-		Value _root { e_null, -1, -1, false, 0 }; // null-value
+		Value _root; // null-value
 	};
 
 	///////////////////////////////////////////////////////////////////////////////////////
@@ -124,13 +137,26 @@ namespace OkJsonReader
 		// true for a string with escape-codes, when false the TextSpan is already the final text
 		bool has_escapes() const;
 
+		// how the number is written, 1.0 has a fraction and 1e3 has an exponent
+		bool has_fraction() const;
+		bool has_exponent() const;
+
 		// simplest getters (returns valid)
 		bool try_get(TextSpan& v) const; // points to the source-text, no allocation, escape-codes are still in here
 		bool try_get(std::string& v) const; // copy with escape-codes applied (do not unescape again)
 		bool try_get(bool& v) const;
-		bool try_get(int& v) const; // false if the number does not fit in an int
+
+		// numbers are converted from the source-text each time
+		// integers are exact, false if the number does not fit or is not whole (2.0 and 2e3 are whole, 2.5 is not)
+		bool try_get(int& v) const;
+		bool try_get(unsigned int& v) const;
+		bool try_get(long& v) const;
+		bool try_get(unsigned long& v) const;
+		bool try_get(long long& v) const;
+		bool try_get(unsigned long long& v) const;
 		bool try_get(double& v) const;
 		bool try_get(float& v) const;
+		bool try_get_number_text(TextSpan& v) const; // the number as it is written, for any size
 
 		int size() const; // valid for string, array and object only
 		TextSpan get_key(int i) const; // valid for object only, otherwise (or if out of range) _b and _e are nullptr
@@ -140,7 +166,7 @@ namespace OkJsonReader
 
 	private:
 		Proxy(Value value, const Parsed* parsed);
-		bool keys_same(const HashedKey& a, Key b) const;
+		bool keys_same(const HashedKey& a, const Key& b) const;
 
 		Value _value;
 		const Parsed* _parsed;
