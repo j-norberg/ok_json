@@ -279,6 +279,16 @@ namespace OkJsonReader_Private
 			return c >= '0' && c <= '9';
 		}
 
+		// returns false (and sets error) if there is no digit here
+		bool expect_digit(const char* description)
+		{
+			if (_read._b < _read._e && is_digit(*_read._b))
+				return true;
+
+			set_error(description);
+			return false;
+		}
+
 		// loop until not inside number
 		int64_t accept_digits()
 		{
@@ -622,6 +632,9 @@ namespace OkJsonReader_Private
 			bool leading_zero = accept('0');
 			if (!leading_zero)
 			{
+				if (!expect_digit("number needs a digit after -"))
+					return { e_null, -1, -1, false, 0 };
+
 				// digits until 
 				whole = accept_digits();
 				if (_read._b < _read._e && is_digit(*_read._b))
@@ -633,6 +646,9 @@ namespace OkJsonReader_Private
 			{
 				// fixme this could be better if we did the exponent-shifting while parsing these (since it could end up as a large number)
 				// digits
+				if (!expect_digit("number needs a digit after ."))
+					return { e_null, -1, -1, false, 0 };
+
 				fraction = accept_fraction();
 				if (fraction != 0.0)
 				{
@@ -650,10 +666,15 @@ namespace OkJsonReader_Private
 			{
 				// +/-
 				bool flip_exponent_sign = accept('-');
-				bool dummy = accept('+');
-				(void)dummy; // unused
+				if (!flip_exponent_sign)
+				{
+					accept('+'); // optional, makes no difference
+				}
 
 				// digits again
+				if (!expect_digit("number needs a digit in the exponent"))
+					return { e_null, -1, -1, false, 0 };
+
 				exponent = accept_exponent_digits();
 				if (exponent >= k_power_table_size || (flip_exponent_sign && exponent != 0))
 				{
