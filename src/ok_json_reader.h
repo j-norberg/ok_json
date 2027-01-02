@@ -22,6 +22,49 @@ namespace OkJsonReader
 		e_missing	// no such key or index, or the text could not be parsed
 	};
 
+	enum class Error : uint8_t
+	{
+		none,
+
+		expected_value,
+		expected_end_of_text, // there is something after the value
+		expected_true,
+		expected_false,
+		expected_null,
+
+		// numbers
+		expected_digit_after_minus,
+		expected_digit_after_point,
+		expected_digit_in_exponent,
+
+		// strings and keys
+		expected_end_of_string,
+		control_character_in_string,
+		invalid_escape,
+		invalid_hex_digit,
+
+		// objects and arrays
+		expected_key,
+		expected_end_of_key,
+		expected_colon,
+		expected_comma_in_object,
+		expected_comma_in_array,
+		nested_too_deep,
+
+		invalid_comment
+	};
+
+	struct ParseError
+	{
+		Error _code = Error::none;
+		int32_t _offset = 0; // in bytes from the start of the text
+		int32_t _line = 0; // the first line is 1
+		int32_t _column = 0; // in bytes, the first column is 1
+	};
+
+	// never null, and does not allocate
+	const char* get_description(Error code);
+
 	struct Value
 	{
 		int32_t _b; // objects and arrays index into Parsed, all other types index into the source-text
@@ -185,15 +228,19 @@ namespace OkJsonReader
 	// parser
 	struct Reader
 	{
-		// returns false if there is an error, the description (with line and column) is only available in put_error_here
+		// returns false if there is an error, use get_error to find out more
 		// can be called again, this makes proxy-objects from the previous text invalid
-		bool parse(const char* text, int text_length = -1, std::string* put_error_here = nullptr);
+		bool parse(const char* text, int text_length = -1);
+
+		// from the latest parse, the code is Error::none if it worked
+		ParseError get_error() const;
 
 		// warning, the proxy-objects will point to the submitted text above
 		Proxy get_root();
 
 	private:
 		Parsed _parsed;
+		ParseError _error;
 
 		// only used while parsing, kept here to reuse the memory
 		std::vector<KvP> _object_stack;

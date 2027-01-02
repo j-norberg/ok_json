@@ -23,18 +23,16 @@ static void check(bool ok, const char* what)
 static bool parses(const char* text)
 {
 	Reader reader;
-	std::string error;
-	return reader.parse(text, -1, &error);
+	return reader.parse(text);
 }
 
 static void test_escapes()
 {
 	Reader reader;
-	std::string error;
 	std::string v;
 
 	// { "p":"C:\\", "q":"\\\"", "k\\":"x", "k\"":"y" }
-	check(reader.parse("{\"p\":\"C:\\\\\",\"q\":\"\\\\\\\"\",\"k\\\\\":\"x\",\"k\\\"\":\"y\"}", -1, &error), "strings with escapes");
+	check(reader.parse("{\"p\":\"C:\\\\\",\"q\":\"\\\\\\\"\",\"k\\\\\":\"x\",\"k\\\"\":\"y\"}"), "strings with escapes");
 	Proxy root = reader.get_root();
 	check(root.size() == 4, "number of keys");
 	check(root.get_child("p").try_get(v) && v == "C:\\", "value ending with backslash");
@@ -56,14 +54,13 @@ static void test_key_hash()
 	check(HashedKey("declinate")._h == HashedKey("macallums")._h, "expected a collision");
 
 	Reader reader;
-	std::string error;
 	int v = 0;
-	check(reader.parse("{\"declinate\":1,\"macallums\":2,\"\xc3\xa5\":3}", -1, &error), "keys with same hash");
+	check(reader.parse("{\"declinate\":1,\"macallums\":2,\"\xc3\xa5\":3}"), "keys with same hash");
 	check(reader.get_root().get_child("declinate").try_get(v) && v == 1, "first key with same hash");
 	check(reader.get_root().get_child("macallums").try_get(v) && v == 2, "second key with same hash");
 	check(reader.get_root().get_child("\xc3\xa5").try_get(v) && v == 3, "utf8 key");
 
-	check(reader.parse("{\"declinate\":1}", -1, &error), "one of the keys");
+	check(reader.parse("{\"declinate\":1}"), "one of the keys");
 	check(!reader.get_root().get_child("macallums").try_get(v), "missing key with same hash");
 }
 

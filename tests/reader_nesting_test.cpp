@@ -44,9 +44,8 @@ static void dump(const Proxy& p, std::string& out)
 static int check_same(const std::string& text)
 {
 	Reader reader;
-	std::string error;
 	std::string out;
-	if (reader.parse(text.data(), (int)text.size(), &error))
+	if (reader.parse(text.data(), (int)text.size()))
 		dump(reader.get_root(), out);
 	if (out == text)
 		return 0;
@@ -90,8 +89,7 @@ static int test_out_of_range()
 	for (const char* text : documents)
 	{
 		Reader reader;
-		std::string error;
-		reader.parse(text, -1, &error);
+		reader.parse(text);
 		Proxy root = reader.get_root();
 
 		const int indices[] = { -2147483647 - 1, -1, root.size(), root.size() + 1, 2147483647 };
@@ -137,9 +135,8 @@ int main()
 		Reader* readers[] = { &fresh, &reused };
 		for (Reader* reader : readers)
 		{
-			std::string error;
 			std::string out;
-			if (reader->parse(text, -1, &error))
+			if (reader->parse(text))
 				dump(reader->get_root(), out);
 			if (out != text)
 			{
@@ -148,8 +145,7 @@ int main()
 			}
 		}
 
-		std::string error;
-		if (reused.parse("[1,{\"a\":[2,{\"b\":3,", -1, &error))
+		if (reused.parse("[1,{\"a\":[2,{\"b\":3,"))
 		{
 			++failures;
 			puts("FAILED: truncated text was accepted");

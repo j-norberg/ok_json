@@ -29,9 +29,8 @@ static void check(bool ok, const std::string& what)
 static void check_double(const std::string& text, Type type)
 {
 	Reader reader;
-	std::string error;
 	double v = 0;
-	check(reader.parse(text.c_str(), -1, &error) && reader.get_root().try_get(v), "parse " + text);
+	check(reader.parse(text.c_str()) && reader.get_root().try_get(v), "parse " + text);
 
 	double expected = strtod(text.c_str(), nullptr);
 	check(v == expected && std::signbit(v) == std::signbit(expected), "value " + text);
@@ -41,9 +40,8 @@ static void check_double(const std::string& text, Type type)
 static void check_int(const char* text, bool fits, int expected = 0)
 {
 	Reader reader;
-	std::string error;
 	int v = 1234;
-	check(reader.parse(text, -1, &error), text);
+	check(reader.parse(text), text);
 	check(reader.get_root().try_get(v) == fits, text);
 	check(v == (fits ? expected : 1234), text); // not changed if it does not fit
 }
@@ -52,9 +50,8 @@ template <typename T>
 static void check_integer(const char* text, bool fits, T expected = 0)
 {
 	Reader reader;
-	std::string error;
 	T v = 123;
-	check(reader.parse(text, -1, &error), text);
+	check(reader.parse(text), text);
 	check(reader.get_root().try_get(v) == fits, text);
 	check(v == (fits ? expected : 123), text);
 }
@@ -67,8 +64,7 @@ static void test_how_it_is_written()
 	const char* written[] = { "1", "1.0", "1e3", "-1.5E-3", nullptr, nullptr, "123456789012345678901234567890" };
 
 	Reader reader;
-	std::string error;
-	check(reader.parse(text, -1, &error), text);
+	check(reader.parse(text), text);
 	for (int i = 0; i < 7; ++i)
 	{
 		Proxy p = reader.get_root().get_child(i);
@@ -108,9 +104,8 @@ static void test_round_trip()
 		}
 
 		Reader reader;
-		std::string error;
 		double v = 0;
-		bool ok = reader.parse(writer._dest.data(), (int)writer._dest.size(), &error) && reader.get_root().get_child(0).try_get(v);
+		bool ok = reader.parse(writer._dest.data(), (int)writer._dest.size()) && reader.get_root().get_child(0).try_get(v);
 		check(ok && v == value, "round trip " + std::string(writer._dest.begin(), writer._dest.end()));
 	}
 }

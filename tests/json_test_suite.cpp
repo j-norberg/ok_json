@@ -46,8 +46,7 @@ int main(int argc, char** argv)
 		std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
 
 		OkJsonReader::Reader reader;
-		std::string error;
-		bool accepted = reader.parse(text.data(), (int)text.size(), &error);
+		bool accepted = reader.parse(text.data(), (int)text.size());
 
 		// the first letter is what to expect
 		bool expected = accepted;
@@ -72,7 +71,7 @@ int main(int argc, char** argv)
 		if (accepted != expected)
 		{
 			++failures;
-			printf("FAILED: %s was %s %s\n", name.c_str(), accepted ? "accepted" : "rejected", error.c_str());
+			printf("FAILED: %s was %s %s\n", name.c_str(), accepted ? "accepted" : "rejected", OkJsonReader::get_description(reader.get_error()._code));
 		}
 	}
 
