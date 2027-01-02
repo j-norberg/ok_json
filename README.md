@@ -88,7 +88,7 @@ if (value.try_get(span))
 - **Keys** are compared as they are in the source text, including escape codes. If a key occurs more than once, the first one is used.
 - **Numbers** are converted each time you call `try_get`, so keep the result if you need it many times.
   - All integer types can be used, and are exact. `try_get` returns `false` if the number does not fit, or is not whole (`2.0` and `2e3` are whole, `2.5` is not).
-  - `double` can differ in the last digits for very long numbers.
+  - `double` gives the nearest possible value, so a `double` from the writer reads back as exactly the same.
   - `try_get_number_text` gives the number as it is written, for example to use with a library for larger numbers.
 - **Nesting** is limited to 512 levels.
 - **Extensions:** `//` comments and trailing commas are accepted.
