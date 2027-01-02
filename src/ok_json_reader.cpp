@@ -50,26 +50,23 @@ namespace OkJsonReader_Private
 	// the rest is 0
 	};
 
-	static void line_and_col_to_string(TextSpan full_text, TextSpan read, std::string& dst, const char* desc)
+	static ParseError make_error(Error code, TextSpan full_text, const char* position)
 	{
-		int line = 1;
-		int col = 1;
-		for (const char* s = full_text._b; s < read._b; ++s)
+		ParseError error;
+		error._code = code;
+		error._offset = (int32_t)(position - full_text._b);
+		error._line = 1;
+		error._column = 1;
+		for (const char* s = full_text._b; s < position; ++s)
 		{
-			++col;
+			++error._column;
 			if (*s == '\n')
 			{
-				++line;
-				col = 1;
+				++error._line;
+				error._column = 1;
 			}
 		}
-
-		dst = "line: ";
-		dst += std::to_string(line);
-		dst += ", col: ";
-		dst += std::to_string(col);
-		dst += " desc: ";
-		dst += desc;
+		return error;
 	}
 
 	static bool is_ws(char c)
@@ -366,8 +363,9 @@ namespace OkJsonReader_Private
 		std::vector<KvP>& _object_stack;
 		std::vector<Value>& _array_stack;
 
-		bool _error = false;
-		std::string _error_description;
+		// line and column are found after parsing (doing that in here made the parser slower)
+		Error _error = Error::none;
+		const char* _error_position = nullptr;
 
 		Parser(std::vector<KvP>& object_stack, std::vector<Value>& array_stack)
 			:_object_stack(object_stack)
@@ -387,7 +385,7 @@ namespace OkJsonReader_Private
 				else if (v == '/')
 				{
 					skip_comment(); // skip until eol, and then keep going (not technically json spec. but very useful)
-					if (_error)
+					if (has_error())
 						break;
 				}
 				else
@@ -417,7 +415,7 @@ namespace OkJsonReader_Private
 
 			if (*_read._b != '\\')
 			{
-				set_error("control characters (like new line and tab) need escape codes in strings");
+				set_error(Error::control_character_in_string);
 				return false;
 			}
 
@@ -444,14 +442,14 @@ namespace OkJsonReader_Private
 				{
 					if (!is_hex_digit(*_read._b))
 					{
-						set_error("escape code \\u needs 4 hex digits");
+						set_error(Error::invalid_hex_digit);
 						return false;
 					}
 				}
 				return true;
 			}
 
-			set_error("invalid escape code");
+			set_error(Error::invalid_escape);
 			return false;
 		}
 
@@ -507,12 +505,12 @@ namespace OkJsonReader_Private
 		}
 
 		// returns false (and sets error) if there is no digit here
-		bool expect_digit(const char* description)
+		bool expect_digit(Error error)
 		{
 			if (_read._b < _read._e && is_digit(*_read._b))
 				return true;
 
-			set_error(description);
+			set_error(error);
 			return false;
 		}
 
@@ -522,14 +520,19 @@ namespace OkJsonReader_Private
 				++_read._b;
 		}
 
-		// only keeps the first error, anything after that is just a consequence of it
-		void set_error(const char* description)
+		bool has_error() const
 		{
-			if (_error)
-				return;
+			return _error != Error::none;
+		}
 
-			_error = true;
-			line_and_col_to_string(_dest->_text, _read, _error_description, description);
+		// only keeps the first error, anything after that is just a consequence of it
+		void set_error(Error code)
+		{
+			if (!has_error())
+			{
+				_error = code;
+				_error_position = _read._b;
+			}
 		}
 
 		// returns false (and sets error) if nested too deep
@@ -537,7 +540,7 @@ namespace OkJsonReader_Private
 		{
 			if (_parse_depth >= k_max_parse_depth)
 			{
-				set_error("nested too deep");
+				set_error(Error::nested_too_deep);
 				return false;
 			}
 
@@ -549,7 +552,7 @@ namespace OkJsonReader_Private
 		{
 			if (!accept('\"'))
 			{
-				set_error("key needs to start with \"");
+				set_error(Error::expected_key);
 				return { -1, -1, 0 };
 			}
 
@@ -558,9 +561,9 @@ namespace OkJsonReader_Private
 
 			// loop until "
 			uint32_t key_hash = skip_key();
-			if (_error || !accept('\"'))
+			if (has_error() || !accept('\"'))
 			{
-				set_error("key needs to end with \"");
+				set_error(Error::expected_end_of_key);
 				return { -1, -1, 0 };
 			}
 
@@ -590,7 +593,7 @@ namespace OkJsonReader_Private
 					break;
 
 				Key k = parse_key(); // does not touch the source-text, thus leaves escape codes
-				if (_error)
+				if (has_error())
 				{
 					return Value();
 				}
@@ -598,12 +601,12 @@ namespace OkJsonReader_Private
 				skip_ws();
 				if (!accept(':'))
 				{
-					set_error("need \":\" after key");
+					set_error(Error::expected_colon);
 					return Value();
 				}
 
 				Value v = parse_value();
-				if (_error)
+				if (has_error())
 				{
 					return Value();
 				}
@@ -617,7 +620,7 @@ namespace OkJsonReader_Private
 
 				if (!accept(','))
 				{
-					set_error("need \",\" between key-values");
+					set_error(Error::expected_comma_in_object);
 					return Value();
 				}
 			}
@@ -654,7 +657,7 @@ namespace OkJsonReader_Private
 					break;
 
 				Value v = parse_value();
-				if (_error)
+				if (has_error())
 				{
 					return Value();
 				}
@@ -669,7 +672,7 @@ namespace OkJsonReader_Private
 
 				if (!accept(','))
 				{
-					set_error("need \",\" between values");
+					set_error(Error::expected_comma_in_array);
 					return Value();
 				}
 			}
@@ -692,7 +695,7 @@ namespace OkJsonReader_Private
 
 			if (!accept('/'))
 			{
-				set_error("comment starts with //");
+				set_error(Error::invalid_comment);
 				return;
 			}
 
@@ -717,9 +720,9 @@ namespace OkJsonReader_Private
 
 			// loop until "
 			bool has_escapes = skip_string();
-			if (_error || !accept('\"'))
+			if (has_error() || !accept('\"'))
 			{
-				set_error("string needs to end with \"");
+				set_error(Error::expected_end_of_string);
 				return Value();
 			}
 
@@ -730,7 +733,7 @@ namespace OkJsonReader_Private
 		}
 
 		// for true, false and null, call when the first character is already checked
-		Value parse_literal(Type type, const char* literal, const char* error)
+		Value parse_literal(Type type, const char* literal, Error error)
 		{
 			int literal_start = (int)(_read._b - _dest->_text._b);
 			++_read._b;
@@ -784,7 +787,7 @@ namespace OkJsonReader_Private
 			accept('-');
 			if (!accept('0')) // no more digits after a leading zero
 			{
-				if (!expect_digit("number needs a digit after -"))
+				if (!expect_digit(Error::expected_digit_after_minus))
 					return Value();
 
 				skip_digits();
@@ -792,7 +795,7 @@ namespace OkJsonReader_Private
 
 			if (accept('.'))
 			{
-				if (!expect_digit("number needs a digit after ."))
+				if (!expect_digit(Error::expected_digit_after_point))
 					return Value();
 
 				skip_digits();
@@ -806,7 +809,7 @@ namespace OkJsonReader_Private
 					accept('+');
 				}
 
-				if (!expect_digit("number needs a digit in the exponent"))
+				if (!expect_digit(Error::expected_digit_in_exponent))
 					return Value();
 
 				skip_digits();
@@ -827,9 +830,9 @@ namespace OkJsonReader_Private
 			{
 			case '{': return parse_object();
 			case '[': return parse_array();
-			case 't': return parse_literal(e_true, "true", "invalid value, expecting \"true\"");
-			case 'f': return parse_literal(e_false, "false", "invalid value, expecting \"false\"");
-			case 'n': return parse_literal(e_null, "null", "invalid value, expecting \"null\"");
+			case 't': return parse_literal(e_true, "true", Error::expected_true);
+			case 'f': return parse_literal(e_false, "false", Error::expected_false);
+			case 'n': return parse_literal(e_null, "null", Error::expected_null);
 			case '\"': return parse_string();
 
 			case '0':
@@ -846,7 +849,7 @@ namespace OkJsonReader_Private
 				return parse_number();
 			}
 
-			set_error("expecting value");
+			set_error(Error::expected_value);
 			return Value();
 		}
 
@@ -864,7 +867,7 @@ namespace OkJsonReader_Private
 
 			if (_read._b < _read._e)
 			{
-				set_error("expecting EOF");
+				set_error(Error::expected_end_of_text);
 			}
 		}
 	};
@@ -878,6 +881,34 @@ namespace OkJsonReader
 	const TextSpan k_missing_str("missing value can not be viewed as string");
 
 	using namespace OkJsonReader_Private;
+
+	const char* get_description(Error code)
+	{
+		switch (code)
+		{
+		case Error::none: return "no error";
+		case Error::expected_value: return "expecting value";
+		case Error::expected_end_of_text: return "expecting EOF";
+		case Error::expected_true: return "invalid value, expecting \"true\"";
+		case Error::expected_false: return "invalid value, expecting \"false\"";
+		case Error::expected_null: return "invalid value, expecting \"null\"";
+		case Error::expected_digit_after_minus: return "number needs a digit after -";
+		case Error::expected_digit_after_point: return "number needs a digit after .";
+		case Error::expected_digit_in_exponent: return "number needs a digit in the exponent";
+		case Error::expected_end_of_string: return "string needs to end with \"";
+		case Error::control_character_in_string: return "control characters (like new line and tab) need escape codes in strings";
+		case Error::invalid_escape: return "invalid escape code";
+		case Error::invalid_hex_digit: return "escape code \\u needs 4 hex digits";
+		case Error::expected_key: return "key needs to start with \"";
+		case Error::expected_end_of_key: return "key needs to end with \"";
+		case Error::expected_colon: return "need \":\" after key";
+		case Error::expected_comma_in_object: return "need \",\" between key-values";
+		case Error::expected_comma_in_array: return "need \",\" between values";
+		case Error::invalid_comment: return "comment starts with //";
+		case Error::nested_too_deep: return "nested too deep";
+		}
+		return "";
+	}
 
 	// null-terminated, also gives the size
 	static uint32_t hash_text(const char* text, int32_t& size)
@@ -1248,7 +1279,7 @@ namespace OkJsonReader
 		return Proxy(Value(), _parsed);
 	}
 
-	bool Reader::parse(const char* text, int text_length, std::string* put_error_here)
+	bool Reader::parse(const char* text, int text_length)
 	{
 		if (text_length < 0)
 		{
@@ -1281,18 +1312,22 @@ namespace OkJsonReader
 		Parser parser(_object_stack, _array_stack);
 		parser.parse({text, text + text_length}, &_parsed);
 
-		if (!parser._error)
+		_error = ParseError();
+		if (!parser.has_error())
 		{
 			return true;
 		}
 
+		_error = make_error(parser._error, _parsed._text, parser._error_position);
+
 		// do not leave a part of the text as the result
 		_parsed._root = Value();
-
-		if (put_error_here != nullptr)
-			*put_error_here = parser._error_description;
-
 		return false;
+	}
+
+	ParseError Reader::get_error() const
+	{
+		return _error;
 	}
 
 	Proxy Reader::get_root()

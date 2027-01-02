@@ -11,20 +11,57 @@ using namespace OkJsonReader;
 
 static int g_failures = 0;
 
+static void check(bool ok, const char* what)
+{
+	if (!ok)
+	{
+		++g_failures;
+		printf("FAILED: %s\n", what);
+	}
+}
+
 static void check_error(const std::string& text, const std::string& expected)
 {
 	Reader reader;
-	std::string error;
-	bool ok = reader.parse(text.c_str(), -1, &error);
-	if (ok || error != expected)
+	bool ok = reader.parse(text.c_str());
+	ParseError error = reader.get_error();
+	std::string got = "line: " + std::to_string(error._line) + ", col: " + std::to_string(error._column) + " desc: " + get_description(error._code);
+
+	// find the same place from the start of the line
+	size_t line_start = 0;
+	for (int i = 1; i < error._line; ++i)
+		line_start = text.find('\n', line_start) + 1;
+
+	if (ok || got != expected || error._offset != (int)line_start + error._column - 1)
 	{
 		++g_failures;
-		printf("FAILED: %s got %s expected %s\n", text.substr(0, 40).c_str(), error.c_str(), expected.c_str());
+		printf("FAILED: %s got %s (offset %d) expected %s\n", text.substr(0, 40).c_str(), got.c_str(), error._offset, expected.c_str());
 	}
+}
+
+static void test_get_error()
+{
+	Reader reader;
+	check(reader.get_error()._code == Error::none, "before parse");
+
+	check(!reader.parse("{\n\"a\": tru }"), "error");
+	ParseError error = reader.get_error();
+	check(error._code == Error::expected_true && error._offset == 8 && error._line == 2 && error._column == 7, "all parts of an error");
+
+	// columns and offsets are in bytes
+	check(!reader.parse("[\"\xc3\xa5\" 1]"), "error after utf8");
+	error = reader.get_error();
+	check(error._code == Error::expected_comma_in_array && error._offset == 6 && error._column == 7, "utf8 before an error");
+
+	check(reader.parse("[]"), "parse again");
+	error = reader.get_error();
+	check(error._code == Error::none && error._offset == 0 && error._line == 0 && error._column == 0, "no error is left");
 }
 
 int main()
 {
+	test_get_error();
+
 	// there is more text after the error
 	check_error("nul", "line: 1, col: 2 desc: invalid value, expecting \"null\"");
 	check_error("trux", "line: 1, col: 2 desc: invalid value, expecting \"true\"");

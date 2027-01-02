@@ -46,8 +46,7 @@ int main()
 	Reader reader;
 	check_proxy(reader.get_root(), false, false, "before parse");
 
-	std::string error;
-	check(reader.parse("{\"null\":null,\"zero\":0,\"empty\":\"\",\"false\":false,\"object\":{},\"array\":[],\"nested\":{\"a\":[null,1]}}", -1, &error), "parse");
+	check(reader.parse("{\"null\":null,\"zero\":0,\"empty\":\"\",\"false\":false,\"object\":{},\"array\":[],\"nested\":{\"a\":[null,1]}}"), "parse");
 	Proxy root = reader.get_root();
 	check_proxy(root, true, false, "root");
 	check_proxy(root.get_child("null"), true, true, "null");
@@ -71,17 +70,17 @@ int main()
 	check_proxy(root.get_child("null").get_child("a"), false, false, "key in null");
 
 	// the first and only thing in the text
-	check(reader.parse("null", -1, &error), "parse null");
+	check(reader.parse("null"), "parse null");
 	check_proxy(reader.get_root(), true, true, "null as root");
-	check(reader.parse("{}", -1, &error), "parse empty object");
+	check(reader.parse("{}"), "parse empty object");
 	check_proxy(reader.get_root(), true, false, "empty object as root");
 
-	// nothing is left after an error, with or without a place for the description
-	check(!reader.parse("{\"a\":1} x", -1, &error) && !error.empty(), "error after the root");
+	// nothing is left after an error
+	check(!reader.parse("{\"a\":1} x"), "error after the root");
 	check_proxy(reader.get_root(), false, false, "after an error");
 	check(reader.parse("[1]"), "parse again");
-	check(!reader.parse("[1"), "error without description");
-	check_proxy(reader.get_root(), false, false, "after an error without description");
+	check(!reader.parse("[1"), "another error");
+	check_proxy(reader.get_root(), false, false, "after another error");
 
 	if (g_failures == 0)
 		puts("all tests passed");

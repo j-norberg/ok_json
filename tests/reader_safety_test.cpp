@@ -27,8 +27,7 @@ static bool parse_exact(const std::string& text, double* number = nullptr)
 {
 	std::vector<char> exact(text.begin(), text.end());
 	Reader reader;
-	std::string error;
-	bool ok = reader.parse(exact.data(), (int)exact.size(), &error);
+	bool ok = reader.parse(exact.data(), (int)exact.size());
 	if (ok && number != nullptr)
 		ok = reader.get_root().try_get(*number);
 	return ok;
@@ -67,8 +66,7 @@ static void test_end_of_text()
 
 	// the text continues, but the submitted length does not include it
 	Reader reader;
-	std::string error;
-	check(!reader.parse("true", 2, &error), "length is respected");
+	check(!reader.parse("true", 2), "length is respected");
 }
 
 static void test_comments()

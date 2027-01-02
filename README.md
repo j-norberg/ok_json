@@ -27,10 +27,10 @@ int main()
 	})";
 
 	OkJsonReader::Reader reader;
-	std::string error;
-	if (!reader.parse(text, -1, &error)) // -1 means that the text is null-terminated
+	if (!reader.parse(text)) // or parse(text, length) if the text is not null-terminated
 	{
-		printf("%s\n", error.c_str()); // has line and column
+		OkJsonReader::ParseError error = reader.get_error();
+		printf("line %d, column %d: %s\n", error._line, error._column, get_description(error._code));
 		return 1;
 	}
 
@@ -96,7 +96,7 @@ if (value.try_get(span))
 
 ### Good to know
 
-- **Errors** are never printed. Without a string for the error in `parse`, you only know that it failed.
+- **Errors:** `get_error` has a code, line, column and offset for the latest `parse`. Line and column start at 1, and the offset at 0. Columns and offsets are in bytes. Nothing is printed or allocated for errors.
 - **Lifetime:** the source text and the `Reader` have to stay alive (and not be moved) for as long as you use a `Proxy` or `TextSpan`.
 - **Reuse:** you can parse again with the same `Reader`, which reuses its memory. Do not use any `Proxy` from the previous text after that.
 - **Out of range:** `get_child` gives a value that does not exist and `get_key` gives an empty span (with `_b == nullptr`) if the index is out of range.

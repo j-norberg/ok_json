@@ -26,8 +26,7 @@ static void check_string(const std::string& raw, const std::string& expected, bo
 {
 	std::string text = '"' + raw + '"';
 	Reader reader;
-	std::string error;
-	check(reader.parse(text.data(), (int)text.size(), &error), "parse " + raw);
+	check(reader.parse(text.data(), (int)text.size()), "parse " + raw);
 	Proxy root = reader.get_root();
 
 	std::string decoded;
@@ -76,8 +75,7 @@ static void test_decode()
 static void test_other_types()
 {
 	Reader reader;
-	std::string error;
-	check(reader.parse("[1,true,null,{},[\"\\n\"]]", -1, &error), "other types");
+	check(reader.parse("[1,true,null,{},[\"\\n\"]]"), "other types");
 	for (int i = 0; i < 5; ++i)
 		check(!reader.get_root().get_child(i).has_escapes(), "only strings have escapes");
 	check(!reader.get_root().has_escapes(), "only strings have escapes");
@@ -86,8 +84,7 @@ static void test_other_types()
 static void test_reuse()
 {
 	Reader reader;
-	std::string error;
-	check(reader.parse("[\"a\\tb\",\"c\"]", -1, &error), "reuse");
+	check(reader.parse("[\"a\\tb\",\"c\"]"), "reuse");
 
 	// decodes into the memory that is already there
 	std::string v(1000, 'x');
@@ -110,9 +107,8 @@ static void test_round_trip()
 	}
 
 	Reader reader;
-	std::string error;
 	std::string v;
-	check(reader.parse(writer._dest.data(), (int)writer._dest.size(), &error), "parse written text");
+	check(reader.parse(writer._dest.data(), (int)writer._dest.size()), "parse written text");
 	check(reader.get_root().get_child(0).try_get(v) && v == all, "round trip");
 }
 
