@@ -8,8 +8,8 @@
 #include <vector>
 #include <string>
 
-// fixme utf8? (other encoding too?)
-	
+// text is expected to be utf8, but that is not checked
+
 const uint32_t k_fnv1a_mul = 0x01000193;
 
 static inline uint32_t fnv1a(uint32_t h, char c)
@@ -34,29 +34,9 @@ namespace OkJsonReader_Private
 
 	// all of these are exact as double, larger ones are not
 	const double k_power_table[k_power_table_size] = {
-	1.0,
-	10.0,
-	100.0,
-	1000.0,
-	10000.0,
-	100000.0,
-	1000000.0,
-	10000000.0,
-	100000000.0,
-	1000000000.0,
-	10000000000.0,
-	100000000000.0,
-	1000000000000.0,
-	10000000000000.0,
-	100000000000000.0,
-	1000000000000000.0,
-	10000000000000000.0,
-	100000000000000000.0,
-	1000000000000000000.0,
-	10000000000000000000.0,
-	1e20,
-	1e21,
-	1e22,
+	1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7,
+	1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15,
+	1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22,
 	};
 
 	// 1 for control characters, " and backslash (a table is faster than comparing)
@@ -70,39 +50,20 @@ namespace OkJsonReader_Private
 	// the rest is 0
 	};
 
-	bool calculate_line_col(TextSpan full_text, TextSpan read, int& line, int& col)
+	static void line_and_col_to_string(TextSpan full_text, TextSpan read, std::string& dst, const char* desc)
 	{
-		const char* s = read._b;
-
-		// find line, col
-		col = 1;
-		line = 1;
-		while (s > full_text._b)
+		int line = 1;
+		int col = 1;
+		for (const char* s = full_text._b; s < read._b; ++s)
 		{
-			--s;
+			++col;
 			if (*s == '\n')
 			{
 				++line;
-				break;
+				col = 1;
 			}
-			++col;
 		}
 
-		while (s > full_text._b)
-		{
-			--s;
-			if (*s == '\n')
-				++line;
-		}
-
-		return true;
-	}
-
-	void line_and_col_to_string(TextSpan full_text, TextSpan read, std::string& dst, const char* desc)
-	{
-		int line = 0;
-		int col = 0;
-		calculate_line_col(full_text, read, line, col);
 		dst = "line: ";
 		dst += std::to_string(line);
 		dst += ", col: ";
@@ -111,24 +72,14 @@ namespace OkJsonReader_Private
 		dst += desc;
 	}
 
-	bool is_ws(char c)
+	static bool is_ws(char c)
 	{
-		// fixme be more diligent with bad data
-		// like non-text input?
-		switch (c)
-		{
-		case ' ':
-		case '\t':
-		case '\n':
-		case '\r':
-			return true;
-		}
-		return false;
+		return c == ' ' || c == '\t' || c == '\n' || c == '\r';
 	}
 
 	// guess how many object- and array-values there are, to allocate the vectors only once for most texts
 	// only looks at a few samples spread over the text, so the cost does not depend on the size
-	void guess_sizes(const char* text, int text_length, size_t& object_kvps, size_t& array_values)
+	static void guess_sizes(const char* text, int text_length, size_t& object_kvps, size_t& array_values)
 	{
 		const int k_short_length = 4096;
 		const int k_samples = 16;
@@ -167,6 +118,8 @@ namespace OkJsonReader_Private
 		array_values = (size_t)std::fmin(guess_values, text_length / 2);
 	}
 
+	// the functions below only work on numbers that are already checked by the parser
+
 	// reads everything after the e, clamps so that the result never overflows
 	static int64_t read_exponent(const char* b, const char* e)
 	{
@@ -183,8 +136,6 @@ namespace OkJsonReader_Private
 		}
 		return negative ? -v : v;
 	}
-
-	// these only work on text that is already checked by the parser
 
 	// for numbers that need more than a double to calculate, always gives the nearest double
 	// text starts with the first digit that is not 0, exponent and in_fraction are for what comes before it
@@ -415,7 +366,6 @@ namespace OkJsonReader_Private
 		std::vector<KvP>& _object_stack;
 		std::vector<Value>& _array_stack;
 
-		// error into
 		bool _error = false;
 		std::string _error_description;
 
@@ -597,7 +547,6 @@ namespace OkJsonReader_Private
 
 		Key parse_key()
 		{
-			// ensure "
 			if (!accept('\"'))
 			{
 				set_error("key needs to start with \"");
@@ -653,7 +602,6 @@ namespace OkJsonReader_Private
 					return Value();
 				}
 
-				// expect :
 				Value v = parse_value();
 				if (_error)
 				{
@@ -670,8 +618,8 @@ namespace OkJsonReader_Private
 				if (!accept(','))
 				{
 					set_error("need \",\" between key-values");
-					return Value(); // null-value is error...
-				};
+					return Value();
+				}
 			}
 
 			// move kvps from stack to "parsed"
@@ -682,11 +630,9 @@ namespace OkJsonReader_Private
 
 			--_parse_depth;
 
-			// return the value
-			return Value(e_object, object_begin, object_end); // null-value is error...
+			return Value(e_object, object_begin, object_end);
 		}
 
-		
 		Value parse_array()
 		{
 			if (!enter_container())
@@ -724,7 +670,7 @@ namespace OkJsonReader_Private
 				if (!accept(','))
 				{
 					set_error("need \",\" between values");
-					return Value(); // null-value is error...
+					return Value();
 				}
 			}
 
@@ -736,8 +682,7 @@ namespace OkJsonReader_Private
 
 			--_parse_depth;
 
-			// return the value
-			return Value(e_array, array_begin, array_end); // null-value is error...
+			return Value(e_array, array_begin, array_end);
 		}
 
 		void skip_comment()
@@ -754,8 +699,8 @@ namespace OkJsonReader_Private
 			// find newline
 			for (; _read._b < _read._e; ++_read._b)
 			{
-				int v = *_read._b;
-				if ( v == '\n' || v == '\r' )
+				char v = *_read._b;
+				if (v == '\n' || v == '\r')
 				{
 					break;
 				}
@@ -784,53 +729,28 @@ namespace OkJsonReader_Private
 			return Value(e_string, string_start, string_end, has_escapes);
 		}
 
-		Value parse_true()
+		// for true, false and null, call when the first character is already checked
+		Value parse_literal(Type type, const char* literal, const char* error)
 		{
-			// skip past 't'
+			int literal_start = (int)(_read._b - _dest->_text._b);
 			++_read._b;
 
-			if (!accept_literal("rue", 3))
+			// all of the characters or none of them
+			const char* b = _read._b;
+			for (const char* c = literal + 1; *c != 0; ++c, ++b)
 			{
-				set_error("invalid value, expecting \"true\"");
-				return Value();
+				if (b >= _read._e || *b != *c)
+				{
+					set_error(error);
+					return Value();
+				}
 			}
 
-			int true_end = (int)(_read._b - _dest->_text._b);
-			return Value(e_true, true_end - 4, true_end);
+			_read._b = b;
+			return Value(type, literal_start, (int)(b - _dest->_text._b));
 		}
 
-		Value parse_false()
-		{
-			// skip past 'f'
-			++_read._b;
-
-			if (!accept_literal("alse", 4))
-			{
-				set_error("invalid value, expecting \"false\"");
-				return Value();
-			}
-
-			int false_end = (int)(_read._b - _dest->_text._b);
-			return Value(e_false, false_end - 5, false_end);
-		}
-
-		// accept all of the characters or none of them
-		bool accept_literal(const char* literal, int length)
-		{
-			if (_read._e - _read._b < length)
-				return false;
-
-			for (int i = 0; i < length; ++i)
-			{
-				if (_read._b[i] != literal[i])
-					return false;
-			}
-
-			_read._b += length;
-			return true;
-		}
-
-		inline bool accept(char v1, char v2)
+		bool accept(char v1, char v2)
 		{
 			if (_read._b >= _read._e)
 				return false;
@@ -844,7 +764,7 @@ namespace OkJsonReader_Private
 			return r;
 		}
 
-		inline bool accept(char v)
+		bool accept(char v)
 		{
 			bool r = _read._b < _read._e && *_read._b == v;
 			if (r)
@@ -898,33 +818,18 @@ namespace OkJsonReader_Private
 			return Value(number_type, number_start, number_end, false, has_fraction, has_exponent);
 		}
 
-		Value parse_null()
-		{
-			// skip past 'n'
-			++_read._b;
-
-			if (!accept_literal("ull", 3))
-			{
-				set_error("invalid value, expecting \"null\"");
-				return Value();
-			}
-
-			int null_end = (int)(_read._b - _dest->_text._b);
-			return Value(e_null, null_end - 4, null_end);
-		}
-
 		Value parse_value()
 		{
 			skip_ws();
 
-			// find non-ws (0 is not a valid value, so end of text ends up as an error below)
+			// (0 is not a valid value, so end of text ends up as an error below)
 			switch (_read._b < _read._e ? *_read._b : 0)
 			{
 			case '{': return parse_object();
 			case '[': return parse_array();
-			case 't': return parse_true();
-			case 'f': return parse_false();
-			case 'n': return parse_null();
+			case 't': return parse_literal(e_true, "true", "invalid value, expecting \"true\"");
+			case 'f': return parse_literal(e_false, "false", "invalid value, expecting \"false\"");
+			case 'n': return parse_literal(e_null, "null", "invalid value, expecting \"null\"");
 			case '\"': return parse_string();
 
 			case '0':
@@ -941,13 +846,10 @@ namespace OkJsonReader_Private
 				return parse_number();
 			}
 
-			// error
-			// expecting a value got "character"
 			set_error("expecting value");
-			return Value(); // null-value is error...
+			return Value();
 		}
 
-		// can scan and count the numbers of { and } to guess the sizes
 		void parse(TextSpan text, Parsed* dest)
 		{
 			_dest = dest;
@@ -968,8 +870,6 @@ namespace OkJsonReader_Private
 	};
 }
 
-
-
 namespace OkJsonReader
 {
 	const TextSpan k_array_str("array can not be viewed as string");
@@ -978,56 +878,37 @@ namespace OkJsonReader
 
 	using namespace OkJsonReader_Private;
 
+	// null-terminated, also gives the size
+	static uint32_t hash_text(const char* text, int32_t& size)
+	{
+		uint32_t h = k_fnv1a_offset_basis;
+		size = 0;
+		for (; text[size] != 0; ++size)
+			h = fnv1a(h, text[size]);
+		return h;
+	}
+
 	HashedKeyStripped HashedKeyStripped::from_string(const char* text)
 	{
-		int i = 0;
-		uint32_t h = k_fnv1a_offset_basis;
-
-		for (; ; ++i)
-		{
-			char v = text[i];
-			if (v == 0)
-				break;
-
-			h = fnv1a(h, v);
-		}
-
 		HashedKeyStripped ret;
-		ret._s = i;
-		ret._h = h;
+		ret._h = hash_text(text, ret._s);
 		return ret;
 	}
 
 	HashedKey::HashedKey(const char* text)
+		: _b(text)
 	{
-		_b = text;
-		
-		int i = 0;
-		uint32_t h = k_fnv1a_offset_basis;
-
-		for (; ; ++i)
-		{
-			char v = text[i];
-			if (v == 0)
-				break;
-
-			h = fnv1a(h, v);
-		}
-
-		_s = i;
-		_h = h;
-	};
-
-//	static std::string unescape(TextSpan text); // applies escape-codes
+		_h = hash_text(text, _s);
+	}
 
 	// Value Proxy
 	Proxy::Proxy(Value value, const Parsed* parsed)
 		: _value(value)
 		, _parsed(parsed)
 	{
-	};
+	}
 
-	Type Proxy::debug_get_type() const
+	Type Proxy::get_type() const
 	{
 		return _value._t;
 	}
@@ -1042,8 +923,13 @@ namespace OkJsonReader
 		default:break;
 		}
 
+		return get_text();
+	}
+
+	TextSpan Proxy::get_text() const
+	{
 		const char* text = _parsed->_text._b;
-		return TextSpan( text + _value._b, text + _value._e );
+		return { text + _value._b, text + _value._e };
 	}
 
 	// reads 4 hex digits, returns -1 if there is something else
@@ -1184,62 +1070,35 @@ namespace OkJsonReader
 		return _value._has_escapes;
 	}
 
-	// simplest getters (valid)
 	bool Proxy::try_get(TextSpan& v) const
 	{
-		switch (_value._t)
-		{
-		case e_string:
-			{
-			const char* text = _parsed->_text._b;
-			v._b = text + _value._b;
-			v._e = text + _value._e;
-			}
-			return true;
-		
-		default: break;
-		}
+		if (_value._t != e_string)
+			return false;
 
-		return false;
+		v = get_text();
+		return true;
 	}
 
 	bool Proxy::try_get(std::string& v) const
 	{
-		switch (_value._t)
-		{
-		case e_string:
-			{
-			const char* text = _parsed->_text._b;
-			if (_value._has_escapes)
-				unescape_into({ text + _value._b, text + _value._e }, v);
-			else
-				v.assign(text + _value._b, text + _value._e);
-			}
-			return true;
+		if (_value._t != e_string)
+			return false;
 
-		default:break;
-		}
-
-		return false;
+		TextSpan text = get_text();
+		if (_value._has_escapes)
+			unescape_into(text, v);
+		else
+			v.assign(text._b, text._e);
+		return true;
 	}
 
 	bool Proxy::try_get(bool& v) const
 	{
-		switch (_value._t)
-		{
-		case e_true:
-			v = true;
-			return true;
+		if (_value._t != e_true && _value._t != e_false)
+			return false;
 
-		case e_false:
-			v = false;
-			return true;
-
-		default:break;
-		}
-
-		// fixme consider auto convert int to bool?
-		return false;
+		v = _value._t == e_true;
+		return true;
 	}
 
 	bool Proxy::exists() const
@@ -1265,51 +1124,25 @@ namespace OkJsonReader
 	bool Proxy::try_get_number_text(TextSpan& v) const
 	{
 		if (_value._t != e_int && _value._t != e_number)
-		{
-			// fixme consider auto convert bool to int?
 			return false;
-		}
 
-		const char* text = _parsed->_text._b;
-		v = { text + _value._b, text + _value._e };
+		v = get_text();
 		return true;
 	}
 
-	bool Proxy::try_get(int& v) const
+	template <typename T>
+	static bool try_get_integer(const Proxy& p, T& v)
 	{
 		TextSpan text;
-		return try_get_number_text(text) && text_to_integer(text, v);
+		return p.try_get_number_text(text) && text_to_integer(text, v);
 	}
 
-	bool Proxy::try_get(unsigned int& v) const
-	{
-		TextSpan text;
-		return try_get_number_text(text) && text_to_integer(text, v);
-	}
-
-	bool Proxy::try_get(long& v) const
-	{
-		TextSpan text;
-		return try_get_number_text(text) && text_to_integer(text, v);
-	}
-
-	bool Proxy::try_get(unsigned long& v) const
-	{
-		TextSpan text;
-		return try_get_number_text(text) && text_to_integer(text, v);
-	}
-
-	bool Proxy::try_get(long long& v) const
-	{
-		TextSpan text;
-		return try_get_number_text(text) && text_to_integer(text, v);
-	}
-
-	bool Proxy::try_get(unsigned long long& v) const
-	{
-		TextSpan text;
-		return try_get_number_text(text) && text_to_integer(text, v);
-	}
+	bool Proxy::try_get(int& v) const { return try_get_integer(*this, v); }
+	bool Proxy::try_get(unsigned int& v) const { return try_get_integer(*this, v); }
+	bool Proxy::try_get(long& v) const { return try_get_integer(*this, v); }
+	bool Proxy::try_get(unsigned long& v) const { return try_get_integer(*this, v); }
+	bool Proxy::try_get(long long& v) const { return try_get_integer(*this, v); }
+	bool Proxy::try_get(unsigned long long& v) const { return try_get_integer(*this, v); }
 
 	bool Proxy::try_get(double& v) const
 	{
@@ -1348,47 +1181,29 @@ namespace OkJsonReader
 
 	Proxy Proxy::get_child(int i) const
 	{
-		switch (_value._t)
+		if (i >= 0 && i < size())
 		{
-		case e_array:
-			if (i >= 0 && i < size())
-			{
-				Value v = _parsed->_array_values[_value._b + i];
-				return Proxy(v, _parsed);
-			}
-			break;
+			if (_value._t == e_array)
+				return Proxy(_parsed->_array_values[_value._b + i], _parsed);
 
-		case e_object:
-			if (i >= 0 && i < size())
-			{
-				Value v = _parsed->_object_kvps[_value._b + i]._v;
-				return Proxy(v, _parsed);
-			}
-			break;
-
-		default:break;
+			if (_value._t == e_object)
+				return Proxy(_parsed->_object_kvps[_value._b + i]._v, _parsed);
 		}
 
-		// only supported by array and object
 		return Proxy(Value(), _parsed);
 	}
 
-	// only compares length and text, compare the hash first
+	// only compares length and text, compare the hash first (different keys can have the same hash)
 	bool Proxy::keys_same(const HashedKey& a, const Key& b) const
 	{
-		// length
-		int b_len = b._e - b._b;
-		if (b_len != a._s)
+		int size = b._e - b._b;
+		if (size != a._s)
 			return false;
 
-		// loop
-		// if both hash and length match do we even care about the full loop here?
-		int lim = b_len;
-		const char* text_a = a._b;
 		const char* text_b = _parsed->_text._b + b._b;
-		for (int i = 0; i < lim; ++i)
+		for (int i = 0; i < size; ++i)
 		{
-			if (text_a[i] != text_b[i])
+			if (a._b[i] != text_b[i])
 				return false;
 		}
 		return true;
@@ -1398,7 +1213,6 @@ namespace OkJsonReader
 	{
 		if (_value._t == e_object)
 		{
-			// compare all (hash-first)
 			const KvP* kvps = _parsed->_object_kvps.data();
 			const KvP* end = kvps + _value._e;
 			for (const KvP* kvp = kvps + _value._b; kvp < end; ++kvp)
@@ -1410,7 +1224,6 @@ namespace OkJsonReader
 			}
 		}
 
-		// if issue return empty proxy
 		return Proxy(Value(), _parsed);
 	}
 
@@ -1418,34 +1231,23 @@ namespace OkJsonReader
 	{
 		if (_value._t == e_object)
 		{
-			// compare all only hash+length
 			const KvP* kvps = _parsed->_object_kvps.data();
 			const KvP* end = kvps + _value._e;
 			for (const KvP* kvp = kvps + _value._b; kvp < end; ++kvp)
 			{
 				const Key& k = kvp->_k;
-				if (key._h != k._h)
-					continue;
-
-				if (key._s != (k._e-k._b))
-					continue;
-
-				return Proxy(kvp->_v, _parsed);
+				if (k._h == key._h && k._e - k._b == key._s)
+				{
+					return Proxy(kvp->_v, _parsed);
+				}
 			}
 		}
 
-		// if issue return empty proxy
 		return Proxy(Value(), _parsed);
 	}
 
-
-
-
-
 	bool Reader::parse(const char* text, int text_length, std::string* put_error_here)
 	{
-		// if verbose, stats do timings
-
 		if (text_length < 0)
 		{
 			// calculate length if needed
@@ -1477,7 +1279,6 @@ namespace OkJsonReader
 		Parser parser(_object_stack, _array_stack);
 		parser.parse({text, text + text_length}, &_parsed);
 
-		// check error
 		if (!parser._error)
 		{
 			return true;
@@ -1497,19 +1298,9 @@ namespace OkJsonReader
 		return Proxy(_parsed._root, &_parsed);
 	}
 
-
-
-
-
-
-
-
-
-
 	// debug a parsed tree
 
-
-	void put(TextSpan text)
+	static void put(TextSpan text)
 	{
 		for (; text._b < text._e; ++text._b)
 		{
@@ -1517,10 +1308,9 @@ namespace OkJsonReader
 		}
 	}
 
-	void print_tree_recursive(const Proxy& p, int indent)
+	void debug_print_tree(const Proxy& p)
 	{
-		// indent here
-		switch (p.debug_get_type())
+		switch (p.get_type())
 		{
 		case e_object:
 		{
@@ -1530,7 +1320,7 @@ namespace OkJsonReader
 			{
 				put(p.get_key(i));
 				putchar(':');
-				print_tree_recursive(p.get_child(i), ++indent);
+				debug_print_tree(p.get_child(i));
 			}
 			puts("}");
 		}
@@ -1542,7 +1332,7 @@ namespace OkJsonReader
 			int len = p.size();
 			for (int i = 0; i < len; ++i)
 			{
-				print_tree_recursive(p.get_child(i), ++indent);
+				debug_print_tree(p.get_child(i));
 			}
 			puts("]");
 		}
@@ -1550,7 +1340,7 @@ namespace OkJsonReader
 
 		case e_int:
 		case e_number:
-			put(p.debug_get_type() == e_int ? "[int] " : "[number] ");
+			put(p.get_type() == e_int ? "[int] " : "[number] ");
 			put(p.debug_get_as_raw_string());
 			putchar('\n');
 			break;
@@ -1566,20 +1356,6 @@ namespace OkJsonReader
 		case e_true:			printf("[bool] true\n");			break;
 		case e_false:			printf("[bool] false\n");			break;
 		case e_null:			printf("[null] null\n");			break;
-
-		default:
-			printf("raw text: ");
-			put(p.debug_get_as_raw_string());
-			putchar('\n');
 		}
 	}
-
-	void debug_print_tree(const Proxy& p)
-	{
-		print_tree_recursive(p, 0);
-	}
-
-
 }
-
-

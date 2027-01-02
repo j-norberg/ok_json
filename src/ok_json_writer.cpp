@@ -4,8 +4,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <vector>
-
 
 namespace OkJsonWriter
 {
@@ -56,17 +54,7 @@ namespace OkJsonWriter
 
 		static void add_string(Writer& w, const char* str)
 		{
-			for (;;)
-			{
-				int v = *str;
-				if (v == 0)
-				{
-					break;
-				}
-
-				w._dest.push_back(v);
-				++str;
-			}
+			w._dest.insert(w._dest.end(), str, str + strlen(str));
 		}
 
 		// adds quotes and applies escape codes
@@ -158,7 +146,7 @@ namespace OkJsonWriter
 		static void push_to_stack(Writer& w, Proxy* p, Type type)
 		{
 			w._dest.push_back( type == e_object ? '{' : '[' );
-			w._stack.push_back(Writer::Container(p, type));
+			w._stack.push_back({ p, type, 0 });
 		}
 
 		static void pop_stack(Writer& w, const Proxy* p)
@@ -187,15 +175,6 @@ namespace OkJsonWriter
 		}
 	};
 
-
-	//////////////////////////////////////////////
-	Writer::Container::Container(Proxy* p, Type type)
-		:_proxy(p)
-		,_type(type)
-		,_size(0)
-	{
-	}
-
 	//////////////////////////////////////////////
 	Proxy::Proxy(Writer& writer, Type type, const char* key)
 		:_writer(writer)
@@ -213,11 +192,10 @@ namespace OkJsonWriter
 
 	bool Proxy::add(const std::string& value, const char* key)
 	{
-		if (!WriterHelper::begin_value(_writer, this, key))
-			return false;
-
-		WriterHelper::add_quoted(_writer, value.data(), value.size());
-		return true;
+		bool ok = WriterHelper::begin_value(_writer, this, key);
+		if (ok)
+			WriterHelper::add_quoted(_writer, value.data(), value.size());
+		return ok;
 	}
 
 	bool Proxy::add(const char* value, const char* key)
@@ -234,11 +212,10 @@ namespace OkJsonWriter
 
 	bool Proxy::add(double value, const char* key)
 	{
-		if (!WriterHelper::begin_value(_writer, this, key))
-			return false;
-
-		WriterHelper::add_number(_writer, value);
-		return true;
+		bool ok = WriterHelper::begin_value(_writer, this, key);
+		if (ok)
+			WriterHelper::add_number(_writer, value);
+		return ok;
 	}
 
 	bool Proxy::add(int value, const char* key)
@@ -263,32 +240,25 @@ namespace OkJsonWriter
 
 	bool Proxy::add(long long value, const char* key)
 	{
-		if (!WriterHelper::begin_value(_writer, this, key))
-			return false;
-
-		WriterHelper::add_integer(_writer, value);
-		return true;
+		bool ok = WriterHelper::begin_value(_writer, this, key);
+		if (ok)
+			WriterHelper::add_integer(_writer, value);
+		return ok;
 	}
 
 	bool Proxy::add(unsigned long long value, const char* key)
 	{
-		if (!WriterHelper::begin_value(_writer, this, key))
-			return false;
-
-		WriterHelper::add_integer(_writer, value);
-		return true;
+		bool ok = WriterHelper::begin_value(_writer, this, key);
+		if (ok)
+			WriterHelper::add_integer(_writer, value);
+		return ok;
 	}
 
 	bool Proxy::add(bool value, const char* key)
 	{
-		if (!WriterHelper::begin_value(_writer, this, key))
-			return false;
-
-		WriterHelper::add_string(_writer, value ? "true" : "false");
-		return true;
+		bool ok = WriterHelper::begin_value(_writer, this, key);
+		if (ok)
+			WriterHelper::add_string(_writer, value ? "true" : "false");
+		return ok;
 	}
-
-
-};
-
-
+}

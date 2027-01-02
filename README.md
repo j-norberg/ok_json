@@ -73,7 +73,9 @@ else if (nickname.is_null())
 	puts("nickname is null");
 ```
 
-This also works in several steps. `root.get_child("a").get_child("b")` does not exist if any of the keys is missing.
+Use `get_type` to handle values of any type, for example in a `switch`.
+
+`exists` also works in several steps. `root.get_child("a").get_child("b")` does not exist if any of the keys is missing.
 
 ### Strings without copying
 
