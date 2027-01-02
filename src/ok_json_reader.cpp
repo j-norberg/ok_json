@@ -15,6 +15,10 @@
 #ifdef _MSC_VER
 #include <intrin.h>
 #endif
+// and all 64-bit ARM processors have NEON (like Apple silicon)
+#elif defined(__ARM_NEON) && defined(__AARCH64EL__)
+#define OK_JSON_NEON
+#include <arm_neon.h>
 #endif
 
 // text is expected to be utf8, but that is not checked
@@ -81,6 +85,20 @@ namespace OkJsonReader_Private
 				return b + __builtin_ctz((unsigned int)found);
 #endif
 			}
+		}
+#elif defined(OK_JSON_NEON)
+		// 16 characters at a time
+		for (; e - b >= 16; b += 16)
+		{
+			uint8x16_t text = vld1q_u8((const uint8_t*)b);
+			uint8x16_t control = vcltq_u8(text, vdupq_n_u8(0x20));
+			uint8x16_t quote = vceqq_u8(text, vdupq_n_u8('\"'));
+			uint8x16_t backslash = vceqq_u8(text, vdupq_n_u8('\\'));
+			uint8x16_t special = vorrq_u8(control, vorrq_u8(quote, backslash));
+			uint8x8_t packed = vshrn_n_u16(vreinterpretq_u16_u8(special), 4); // four bits each
+			uint64_t found = vget_lane_u64(vreinterpret_u64_u8(packed), 0);
+			if (found != 0)
+				return b + __builtin_ctzll(found) / 4;
 		}
 #endif
 		while (b < e && !k_special_in_string[(unsigned char)*b])

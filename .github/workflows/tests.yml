@@ -50,6 +50,22 @@ jobs:
           "$CXX" -std=c++17 -Wall -Wextra -g -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc src/ok_json_reader.cpp tests/json_test_suite.cpp -o run_test
           ./run_test JSONTestSuite/test_parsing
 
+  macos:
+    runs-on: macos-latest
+    name: apple silicon
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build and run tests
+        run: |
+          test "$(uname -m)" = arm64
+          for standard in c++11 c++17; do
+            for test in tests/*_test.cpp; do
+              echo "$standard $test"
+              clang++ "-std=$standard" -pedantic-errors -Wall -Wextra -g -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc src/*.cpp "$test" -o run_test
+              ./run_test
+            done
+          done
+
   windows:
     runs-on: windows-latest
     name: msvc
