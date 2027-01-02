@@ -73,7 +73,7 @@ else if (nickname.is_null())
 	puts("nickname is null");
 ```
 
-Use `get_type` to handle values of any type, for example in a `switch`.
+Use `get_type` to handle values of any type, for example in a `switch`. The type is `e_missing` if the value does not exist.
 
 `exists` also works in several steps. `root.get_child("a").get_child("b")` does not exist if any of the keys is missing.
 

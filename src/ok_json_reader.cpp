@@ -875,6 +875,7 @@ namespace OkJsonReader
 	const TextSpan k_array_str("array can not be viewed as string");
 	const TextSpan k_object_str("object can not be viewed as string");
 	const TextSpan k_null_str("null can not be viewed as string");
+	const TextSpan k_missing_str("missing value can not be viewed as string");
 
 	using namespace OkJsonReader_Private;
 
@@ -920,6 +921,7 @@ namespace OkJsonReader
 		case e_array: return k_array_str;
 		case e_object: return k_object_str;
 		case e_null: return k_null_str;
+		case e_missing: return k_missing_str;
 		default:break;
 		}
 
@@ -1103,12 +1105,12 @@ namespace OkJsonReader
 
 	bool Proxy::exists() const
 	{
-		return _value._b >= 0; // everything from the text has a position
+		return _value._t != e_missing;
 	}
 
 	bool Proxy::is_null() const
 	{
-		return _value._t == e_null && exists();
+		return _value._t == e_null;
 	}
 
 	bool Proxy::has_fraction() const
@@ -1356,6 +1358,7 @@ namespace OkJsonReader
 		case e_true:			printf("[bool] true\n");			break;
 		case e_false:			printf("[bool] false\n");			break;
 		case e_null:			printf("[null] null\n");			break;
+		case e_missing:			printf("[missing]\n");			break;
 		}
 	}
 }

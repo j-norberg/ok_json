@@ -98,7 +98,7 @@ static int test_out_of_range()
 		for (int i : indices)
 		{
 			TextSpan key = root.get_key(i);
-			if (root.get_child(i).get_type() != e_null || key._b != nullptr || key._e != nullptr)
+			if (root.get_child(i).get_type() != e_missing || key._b != nullptr || key._e != nullptr)
 			{
 				++failures;
 				printf("FAILED: index %d in %s\n", i, text);
