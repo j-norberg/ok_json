@@ -1,9 +1,6 @@
-#pragma once
-
 #ifndef OK_JSON_WRITER_H
 #define OK_JSON_WRITER_H
 
-#include <cstdint>
 #include <vector>
 #include <string>
 
@@ -34,9 +31,7 @@ namespace OkJsonWriter
 		{
 			Proxy* _proxy; // to keep track of what proxy pushed this entry
 			Type _type;
-			int _size = 0; // how many entries are added to this container
-
-			Container(Proxy* p, Type type);
+			int _size; // how many entries are added to this container
 		};
 
 		std::vector<Container> _stack;
@@ -70,15 +65,9 @@ namespace OkJsonWriter
 		bool add( unsigned long long	value, const char* key = nullptr);
 		bool add( bool					value, const char* key = nullptr);
 
-		Writer& get_writer()
-		{
-			return _writer;
-		};
 	private:
 		Writer& _writer;
-
-		friend WriterHelper;
 	};
-};
+}
 
 #endif // OK_JSON_WRITER_H

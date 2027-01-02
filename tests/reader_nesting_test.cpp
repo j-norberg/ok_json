@@ -12,7 +12,7 @@ using namespace OkJsonReader;
 // writes the tree back as compact json (strings and numbers as they are in the text)
 static void dump(const Proxy& p, std::string& out)
 {
-	Type type = p.debug_get_type();
+	Type type = p.get_type();
 	if (type == e_object || type == e_array)
 	{
 		out += type == e_object ? '{' : '[';
@@ -98,7 +98,7 @@ static int test_out_of_range()
 		for (int i : indices)
 		{
 			TextSpan key = root.get_key(i);
-			if (root.get_child(i).debug_get_type() != e_null || key._b != nullptr || key._e != nullptr)
+			if (root.get_child(i).get_type() != e_null || key._b != nullptr || key._e != nullptr)
 			{
 				++failures;
 				printf("FAILED: index %d in %s\n", i, text);
@@ -106,7 +106,7 @@ static int test_out_of_range()
 		}
 
 		// only objects have keys
-		if (root.debug_get_type() != e_object && root.get_key(0)._b != nullptr)
+		if (root.get_type() != e_object && root.get_key(0)._b != nullptr)
 		{
 			++failures;
 			printf("FAILED: key in %s\n", text);

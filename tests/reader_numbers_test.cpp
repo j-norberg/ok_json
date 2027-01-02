@@ -35,7 +35,7 @@ static void check_double(const std::string& text, Type type)
 
 	double expected = strtod(text.c_str(), nullptr);
 	check(v == expected && std::signbit(v) == std::signbit(expected), "value " + text);
-	check(reader.get_root().debug_get_type() == type, "type " + text);
+	check(reader.get_root().get_type() == type, "type " + text);
 }
 
 static void check_int(const char* text, bool fits, int expected = 0)

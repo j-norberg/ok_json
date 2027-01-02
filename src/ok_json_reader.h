@@ -86,21 +86,16 @@ namespace OkJsonReader
 	struct Parsed
 	{
 		TextSpan _text; // strings index into source-text
-		
-		// arrays
 		std::vector<Value> _array_values; // arrays index into here
-
-		// objects
 		std::vector<KvP> _object_kvps; // objects index into here
-		
-		Value _root; // null-value
+		Value _root;
 	};
 
 	///////////////////////////////////////////////////////////////////////////////////////
 	///////////////////////////////////////////////////////////////////////////////////////
 	///////////////////////////////////////////////////////////////////////////////////////
 
-	// Maybe allow these to be created fron text-spans too (to embed all in one string)
+	// Maybe allow these to be created from text-spans too (to embed all in one string)
 	struct HashedKey
 	{
 		const char* _b = nullptr;
@@ -127,7 +122,8 @@ namespace OkJsonReader
 	// "proxy" objects, used on "parsed" data
 	struct Proxy
 	{
-		Type debug_get_type() const;
+		Type get_type() const; // e_null if the value does not exist
+		Type debug_get_type() const { return get_type(); } // old name
 		TextSpan debug_get_as_raw_string() const; // available for all types (not objects or arrays) "raw" means that escape codes are still in here
 
 		// false if there was no such key or index in get_child, or if the text could not be parsed
@@ -147,7 +143,7 @@ namespace OkJsonReader
 		bool has_fraction() const;
 		bool has_exponent() const;
 
-		// simplest getters (returns valid)
+		// return false (and leave v as it is) if the value has another type
 		bool try_get(TextSpan& v) const; // points to the source-text, no allocation, escape-codes are still in here
 		bool try_get(std::string& v) const; // copy with escape-codes applied (do not unescape again)
 		bool try_get(bool& v) const;
@@ -173,6 +169,7 @@ namespace OkJsonReader
 	private:
 		Proxy(Value value, const Parsed* parsed);
 		bool keys_same(const HashedKey& a, const Key& b) const;
+		TextSpan get_text() const; // not for objects and arrays
 
 		Value _value;
 		const Parsed* _parsed;
@@ -203,6 +200,6 @@ namespace OkJsonReader
 	};
 
 	void debug_print_tree(const Proxy& p);
-};
+}
 
 #endif // OK_JSON_READER_H
